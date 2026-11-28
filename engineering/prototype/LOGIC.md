@@ -68,7 +68,7 @@ Give the user the run command. They'll drive it themselves; the interesting mome
 
 ### 7. Capture the answer and the prototype
 
-Once the prototype has answered its question, capture the answer, then capture the prototype the way the [SKILL](SKILL.md) describes. The logic-specific mapping: the validated reducer / machine / function set lifts into the real module (the decision, absorbed); the TUI shell rides along to the throwaway branch that keeps the prototype as a primary source.
+Once the prototype has answered its question, capture the answer and switch back to the base branch per [SKILL](SKILL.md). Lift only the validated reducer / machine / function set cleanly into the real module; leave the TUI shell on `prototype/<topic>` as the primary source.
 
 ## Anti-patterns
 

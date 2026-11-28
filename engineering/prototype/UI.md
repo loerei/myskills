@@ -97,12 +97,12 @@ Surface the URL (and the `?variant=` keys). The user will flip through whenever 
 
 ### 6. Capture the answer and clean up
 
-Once a variant has won, capture the answer (which variant and why), then capture the prototype the way [SKILL](SKILL.md) describes. Fold the winner into the real code and move the rest onto the throwaway branch, not into main:
+Once a variant has won, capture the answer (which variant and why), switch back to the base branch, and implement only the winning design cleanly in real code (keeping all variants and the switcher on `prototype/<topic>` as the primary source per [SKILL](SKILL.md)):
 
-- **Sub-shape A**: fold the winner into the existing page; drop the losing variants and the switcher from main.
-- **Sub-shape B**: promote the winning variant to a real route; drop the throwaway route and the switcher from main.
+- **Sub-shape A**: implement the winning design on the existing page; do NOT bring losing variants or the switcher onto `main`.
+- **Sub-shape B**: promote the winning variant to a real route; do NOT bring the throwaway route or the switcher onto `main`.
 
-The full set of variants is the primary source, so it lands on the throwaway branch, not the bin; variant components and the switcher left in the main branch rot fast and confuse the next reader.
+Variant components and the switcher left in `main` rot fast and confuse the next reader.
 
 ## Anti-patterns
 

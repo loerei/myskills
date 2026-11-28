@@ -18,9 +18,9 @@ The two branches produce very different artifacts; choosing the wrong one wastes
 
 ## Rules that apply to both
 
-1. **Throwaway from day one, clearly marked.** Place prototype code near where it will be used (next to the module or page it targets) so context is obvious, named so any reader knows it is not production. Follow the project's existing routing convention for throwaway UI routes; do not invent a new top-level structure.
+1. **Isolate on a prototype branch upfront.** Before writing prototype code, check `git status` (if dirty, stash or ask the user before switching) and create/checkout a dedicated throwaway branch (`prototype/<topic>`). Place prototype code near where it will be used (next to the module or page it targets) and follow existing routing conventions so it runs with real app fidelity without dirtying `main`.
 2. **One command to run.** Hook into the project's task runner (`pnpm <name>`, `python <path>`, `bun <path>`, etc.) so the user starts it directly.
 3. **No persistence by default.** Keep state in memory (persistence is what the prototype checks, not a dependency). If the question specifically targets a database, use a scratch DB or local file clearly named `"PROTOTYPE - wipe me"`.
 4. **Skip the polish.** No tests, no error handling beyond keeping it _runnable_, no abstractions.
 5. **Surface the state.** After every action (logic) or variant switch (UI), print or render the full relevant state so changes are visible.
-6. **Capture it when done.** Fold validated decisions into real code, then capture the prototype itself as a **primary source** on a throwaway branch off `main` with a pointer on the implementation issue. Record the verdict and settled question in the issue or commit; keep only the validated decision on `main`.
+6. **Capture it when done.** Keep the prototype on `prototype/<topic>` as a primary source (with a pointer on the implementation issue/commit if tracked), switch back to the base branch, and implement only the validated decision cleanly in real code.
