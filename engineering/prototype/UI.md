@@ -55,24 +55,25 @@ Variants must be **structurally different**: different layout, different informa
 
 ### 3. Wire them together
 
-Create a single switcher component on the route:
+Create a single switcher component on the route. In **Sub-shape A** (modifying an existing page), include `'0'` for the unmodified original baseline (`variants={['0', 'A', 'B', 'C']}`) so the user can compare against production directly:
 
 ```tsx
 // pseudo-code; adapt to the project's framework
 const variant = searchParams.get('variant') ?? 'A';
 return (
   <>
+    {variant === '0' && <OriginalPage {...data} />}
     {variant === 'A' && <VariantA {...data} />}
     {variant === 'B' && <VariantB {...data} />}
     {variant === 'C' && <VariantC {...data} />}
-    <PrototypeSwitcher variants={['A','B','C']} current={variant} />
+    <PrototypeSwitcher variants={['0','A','B','C']} current={variant} />
   </>
 );
 ```
 
 For sub-shape A (existing page): keep all the existing data fetching above the switcher; only the rendered subtree changes per variant.
 
-For sub-shape B (new page): the throwaway route under `/prototype/<name>` mounts the same switcher.
+For sub-shape B (new page): omit `'0'` (no baseline exists) and mount the same switcher on the throwaway route under `/prototype/<name>`.
 
 ### 4. Build the floating switcher
 
@@ -91,9 +92,11 @@ Behaviour:
 
 Put the switcher in a single shared component so both sub-shapes can reuse it. Locate it wherever shared UI lives in the project.
 
-### 5. Hand it over
+### 5. Hand it over and iterate
 
 Surface the URL (and the `?variant=` keys). The user will flip through whenever they get to it. The interesting feedback is usually **"I want the header from B with the sidebar from C"**; that's the actual design they want.
+
+- **Forking variants (`B` -> `B1`, `B2`, ...):** When asked to fork or tweak a specific variant, copy the parent variant into a new component (`VariantB1`) without mutating the parent (`VariantB`), insert it adjacent to its parent in the switcher (`['0', 'A', 'B', 'B1', 'C']`), and exempt forked sub-variants from the "structurally different" rule (which applies to initial exploration only).
 
 ### 6. Capture the answer and clean up
 
