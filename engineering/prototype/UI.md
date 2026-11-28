@@ -96,7 +96,7 @@ Put the switcher in a single shared component so both sub-shapes can reuse it. L
 
 Surface the URL (and the `?variant=` keys). The user will flip through whenever they get to it. The interesting feedback is usually **"I want the header from B with the sidebar from C"**; that's the actual design they want.
 
-- **Forking variants (`B` -> `B1`, `B2`, ...):** When asked to fork or tweak a specific variant, copy the parent variant into a new component (`VariantB1`) without mutating the parent (`VariantB`), insert it adjacent to its parent in the switcher (`['0', 'A', 'B', 'B1', 'C']`), and exempt forked sub-variants from the "structurally different" rule (which applies to initial exploration only).
+- **Forking variants (`B` -> `B.1`, `B.2`; `B.2` -> `B.2.1`):** When asked to fork or tweak a specific variant, copy the parent variant into a new component (`VariantB_1` / `VariantB_2_1` in code; dot-notation key `'B.1'` / `'B.2.1'` in URL/switcher) without mutating the parent, insert it adjacent to its parent in the switcher (`['0', 'A', 'B', 'B.1', 'C']`), and exempt forked sub-variants from the "structurally different" rule (which applies to initial exploration only).
 
 ### 6. Capture the answer and clean up
 
