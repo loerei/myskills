@@ -100,7 +100,7 @@ Surface the URL (and the `?variant=` keys). The user will flip through whenever 
 
 ### 6. Capture the answer and clean up
 
-Once a variant has won, capture the answer (which variant and why), switch back to the base branch, and draft the port plan per [SKILL](SKILL.md) before rewriting the winning design cleanly in real code (keeping all variants and the switcher on `prototype/<topic>` as a reference):
+Once a variant has won, capture the answer (which variant and why), branch cleanly off the target base branch (NEVER off `prototype/<topic>`), and draft the port plan per [SKILL](SKILL.md) before rewriting the winning design cleanly in real code (keeping all variants and the switcher on `prototype/<topic>` as a reference):
 
 - **Sub-shape A**: implement the winning design on the existing page; do NOT bring losing variants or the switcher onto `main`.
 - **Sub-shape B**: promote the winning variant to a real route; do NOT bring the throwaway route or the switcher onto `main`.

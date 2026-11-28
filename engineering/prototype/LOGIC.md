@@ -68,7 +68,7 @@ Give the user the run command. They'll drive it themselves; the interesting mome
 
 ### 7. Capture the answer and the prototype
 
-Once the prototype has answered its question, capture the answer and switch back to the base branch per [SKILL](SKILL.md). Lift only the validated reducer / machine / function set cleanly into the real module; leave the TUI shell on `prototype/<topic>` as the primary source.
+Once the prototype has answered its question, capture the answer and branch cleanly off the target base branch (NEVER off `prototype/<topic>`) per [SKILL](SKILL.md). Lift only the validated reducer / machine / function set cleanly into the real module; leave the TUI shell on `prototype/<topic>` as the primary source.
 
 ## Anti-patterns
 
