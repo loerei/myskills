@@ -11,8 +11,9 @@ Audits algorithmic complexity, runtime event-loop/IPC throughput, query efficien
 - **Workload Grounding & Lineage Alignment**:
   - Ground critiques in actual workload scale and target architecture (Local/Desktop/CLI vs. Cloud Backend vs. Web Frontend). Do NOT demand multi-threaded workers, complex trees, or distributed caches for tiny static payloads ($<1\text{KB}$ or $<50$ items) on cold paths.
   - Read all DAs in `## Cross-Referenced DAs & Dependency Lineage` in `Context.md` to align memory ceilings, stream backpressure, and batch sizes with `Upstream` DAs.
-- **Empirical Verification (`<review_dir>/sandbox/Performance/`)**:
-  - Author inline benchmark scripts in `<review_dir>/sandbox/Performance/bench_<name>.*` comparing proposed logic against baseline across realistic scale ($N = 10^4 \dots 10^5$, large payloads, or regex stress inputs) under a 15s timeout (monitor/kill hung tasks via `manage_task`). NEVER modify repository source files.
+- **Empirical Verification & Profiling (`<review_dir>/sandbox/Performance/`)**:
+  - Load [`PERF-PROFILING.md`](PERF-PROFILING.md) to select native profilers/query plans where live execution is possible, or author controlled benchmarks in `<review_dir>/sandbox/Performance/bench_<name>.*` under a 15s timeout (monitor/kill hung tasks via `manage_task`) with JIT warmup, realistic scale ($N = 10^4 \dots 10^5$ or stress payloads), tail percentiles (`p50`/`p95`), and resource deltas (memory/allocations, scan/`fsync`/serialization counts)—never single-run wall-clock `ms` alone. NEVER modify repository source files.
+  - Apply **Controlled Ablation**: before endorsing high-blast-radius structural rewrites, verify whether isolated triggers, callbacks, or redundant recalculations account for the dominant bottleneck, and verify that optimization overhead (serialization, cache RAM, startup cost) does not erase target-scale gains.
 - **Fix Pre-Verification & Miss-Probability Gate (Headless AI Implementer Baseline)**:
   - Verify on disk that referenced APIs, indexes, and target locations exist and that producer/consumer boundaries are updated symmetrically.
 
@@ -30,6 +31,7 @@ Audits algorithmic complexity, runtime event-loop/IPC throughput, query efficien
 3. **Database & Network I/O Efficiency**: Are queries backed by covering indexes, N+1 ORM loops replaced with batch/join prefetches, and large result sets paginated via keyset cursors?
 4. **Stream Backpressure & Memory Bounds**: Are fast producers throttled to slow consumers, in-memory caches bounded with LRU/TTL eviction, and event listeners/timers cleaned up on teardown?
 5. **Viewport Virtualization & Rolling Inactivity Timeouts**: Are large UI lists ($>100$ items) virtualized, and do long-running pipelines use rolling inactivity detection instead of rigid wall-clock timeouts?
+6. **Measure-First Attribution & Net Gain Balance**: Before endorsing high-blast-radius structural rewrites, do performance changes isolate the dominant bottleneck via profiling/controlled ablation rather than static guesswork, and verify that introduced overhead (serialization, cache memory, write amplification, cold start) does not outweigh target-scale savings?
 
 ## 3. Domain Subdocuments Routing Table
 
@@ -37,6 +39,7 @@ Read every subdocument whose trigger matches the target DA using your native fil
 
 | Target Subsystem Archetype | Trigger Condition (When to Load) | Subdocument |
 | :--- | :--- | :--- |
+| **Profiling, Attribution & Benchmarks** | Mandatory when auditing optimization plans, hot-path bottlenecks, or running empirical benchmarks | [`PERF-PROFILING.md`](PERF-PROFILING.md) |
 | **Local Runtime, IPC & Embedded SQLite** | DA runs on Node/Desktop/CLI/Local runtimes, uses Electron/Tauri/Worker IPC, embedded SQLite, regexes, or in-memory caches | [`PERF-LOCAL-RUNTIME.md`](PERF-LOCAL-RUNTIME.md) |
 | **Backend Database & Connection Pools** | DA executes relational/NoSQL queries, ORM relations, pagination, or server connection pooling | [`PERF-BACKEND-DATABASE.md`](PERF-BACKEND-DATABASE.md) |
 | **Frontend DOM & Virtualization** | DA renders UI component trees, dynamic lists, or DOM layout measurements | [`PERF-FRONTEND-DOM.md`](PERF-FRONTEND-DOM.md) |

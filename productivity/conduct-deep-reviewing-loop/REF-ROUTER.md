@@ -62,6 +62,7 @@ Use this index when `!REF` is active to select ONLY the matching reviewer guides
 | [`EDGE-NETWORK-PARTITION.md`](EDGE-NETWORK-PARTITION.md) | Outbound timeouts, bounded retries with jitter, idempotency keys, and circuit breakers |
 | [`EDGE-LIBRARY-BOUNDARIES.md`](EDGE-LIBRARY-BOUNDARIES.md) | Library disposal (`Symbol.asyncDispose`), `AbortSignal` cleanup, and callback isolation |
 | [`PERFORMANCE-REVIEWER-GUIDE.md`](PERFORMANCE-REVIEWER-GUIDE.md) | Complexity, event-loop/IPC throughput, query efficiency, memory bounds, or virtualization |
+| [`PERF-PROFILING.md`](PERF-PROFILING.md) | Measure-first bottleneck attribution, controlled ablation, runtime profilers, or benchmark hygiene |
 | [`PERF-LOCAL-RUNTIME.md`](PERF-LOCAL-RUNTIME.md) | Main-thread/IPC blocking, stream backpressure, embedded SQLite `WAL`, and memory leaks |
 | [`PERF-BACKEND-DATABASE.md`](PERF-BACKEND-DATABASE.md) | Relational/NoSQL queries, covering indexes, N+1 prevention, and connection pools |
 | [`PERF-FRONTEND-DOM.md`](PERF-FRONTEND-DOM.md) | Frontend DOM virtualization, rendering budgets, and layout thrashing |
