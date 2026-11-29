@@ -30,7 +30,7 @@ node <skill-dir>/scripts/get-pr-description.js 42 -R owner/private-repo -t "<tok
 
 ## 2. `scripts/export-diffs.js`
 
-Scans modified files against a base ref (`git diff --name-only`), writes sanitized per-file `.diff` files into `<output-dir>`, and tracks SHA-256 checksums for incremental re-audits (Phase 5).
+Scans modified files against a base ref (`git diff --name-only`), writes sanitized per-file `.diff` files into `<output-dir>`, and tracks SHA-256 checksums for incremental re-audits (Phase 3).
 
 ```sh
 node <skill-dir>/scripts/export-diffs.js [TARGET_REF] -o <OUTPUT_DIR> [options]
