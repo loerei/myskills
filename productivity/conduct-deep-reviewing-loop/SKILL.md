@@ -11,7 +11,7 @@ Multi-agent review loop using isolated clean-slate domain reviewers, topological
 
 | Layer | Agent | Primary Responsibility |
 | :--- | :--- | :--- |
-| **Layer 1** | Main Agent | Resolves `<short_title>`, binds `<review_dir>` (`.scratch/deep-review-<short_title>`) and external `<trace_vault>` (`/tmp/deep-review-trace-<short_title>`), initializes `Context.md`, spawns clean-slate Layer 2 Host per round, archives round artifacts to `<trace_vault>/round-<NN>/` after killing Host, manages `!PA` pause gate and rollbacks, and exports chronological trace on completion. |
+| **Layer 1** | Main Agent | Resolves `<short_title>`, binds `<review_dir>` (`.scratch/deep-review-<short_title>`) and external `<trace_vault>` (`/tmp/deep-review-trace-<short_title>`), initializes `Context.md`, spawns clean-slate Layer 2 Host per round, archives round artifacts to `<trace_vault>/round-<NN>/` (keeping finished Layer 2 Hosts alive unless `!PK` or `!K` is invoked), manages `!PA` pause gate and rollbacks, and exports chronological trace on completion. |
 | **Layer 2** | Review Host & Critical Gate | Ephemeral single-round orchestrator (`REVIEW-HOST-GUIDE.md`) and gatekeeper (`HOW-TO-GATE.md`). Selects active roster in Round 1, executes 4-tier DAG routing, enforces Tier Batch Gate and Intra-Tier Conflict resolution, runs Cross-Domain Remediation Review (unless `!NCR` disables it), preserves intra-round negotiation artifacts in `<review_dir>/host/trace/`, backfills skipped roles, mutates target DA(s) in-place, and writes `host/State.md` and `host/Analyzation.md`. |
 | **Layer 3** | Domain Reviewers | Ephemeral clean-slate specialist subagents (up to 12 roles across 4 Tiers) executing domain audits per `<Role>-REVIEWER-GUIDE.md`, or summoned as fresh single-turn Cross-Reviewers per `CR-Guide.md` + `<Role>-REVIEWER-GUIDE.md` to validate sibling role remediations. |
 
@@ -23,7 +23,7 @@ Multi-agent review loop using isolated clean-slate domain reviewers, topological
 flowchart TD
     Init["Layer 1: Init <review_dir>, <trace_vault>, & Context.md"] --> SpawnHost["Layer 1: Spawn Clean-Slate Layer 2 Host"]
     SpawnHost --> HostExec["Layer 2 Host: Execute Single Round<br/>(DAG Audit -> Gate -> Cross-Review [unless !NCR] -> Backfill / Mutate DA)"]
-    HostExec --> Archive["Layer 1: Kill Host & Archive Round to <trace_vault>/round-NN/<br/>(Purge <review_dir>/reports, sandbox, host/trace, Analyzation.md)"]
+    HostExec --> Archive["Layer 1: Archive Round to <trace_vault>/round-NN/<br/>(Kill Host only if !PK; purge reports, sandbox, host/trace, Analyzation.md)"]
     Archive --> Eval{"Verdict in State.md?"}
     Eval -->|"PLAN_INFEASIBLE / ABORTED"| ExportHalt["Layer 1: Export <trace_vault>, report details & halt"]
     Eval -->|"ROUND_REVISION_NEEDED"| CheckPA{"!PA Active?"}
@@ -80,7 +80,7 @@ flowchart TD
      - `## Cross-Domain Remediation Review`: Inspect invocation prompt for `!NCR` and `!CRC<N>` (case-insensitive):
        - If `!NCR` or `!CRC0` is present (`!NCR` takes precedence): declare `Cross-Review: DISABLED` (Host skips Step 4B Cross-Domain Remediation Review).
        - Otherwise: declare `Cross-Review: ENABLED` (default), plus `Cross-Review Wave Cap: <N>` if `!CRC<N>` (`N >= 1`) is specified, or `Cross-Review Wave Cap: UNLIMITED` (default).
-     - `## Active Modifiers` (e.g. `!PA`, `!SP<N>`, `!NC`, `!BF`, `!GF`, `!NCR`, `!CRC<N>`, `!A11Y`, `!MOBILE`), codebase rules (`AGENTS.md`), task domain skills, user criteria, and static `SP` threshold.
+     - `## Active Modifiers` (e.g. `!PA`, `!SP<N>`, `!NC`, `!BF`, `!GF`, `!NCR`, `!CRC<N>`, `!PK`, `!A11Y`, `!MOBILE`), `Persistent Kill: ENABLED | DISABLED` (set `ENABLED` only if `!PK` is supplied; default `DISABLED`), codebase rules (`AGENTS.md`), task domain skills, user criteria, and static `SP` threshold.
    - Copy `<repo-root>/<review_dir>/Context.md` to `/tmp/deep-review-trace-<short_title>/00-initial-context/Context.md`.
 
 ### Step 2: Spawn Review Host & Critical Gate (Layer 2)
@@ -108,10 +108,10 @@ When an active round is interrupted mid-execution (e.g. server restart, process 
 
 ### Step 3: Archive Round Trace & Handle Host Verdict [FOR LAYER 1 ONLY]
 
-#### 3A. Mandatory Post-Round Teardown & Chronological Trace Archival
+#### 3A. Post-Round Archival & Conditional Host Teardown
 Immediately upon receiving completion from `review_host` for Round $N$:
 1. Read `<review_dir>/host/Analyzation.md` and `<review_dir>/host/State.md`.
-2. Terminate `review_host` via `manage_subagents(Action="kill")` (cascading termination to all Layer 3 subagents).
+2. **Conditional L2 Cleanup**: If `Persistent Kill: ENABLED` (`!PK`) in `Context.md`, terminate the finished `review_host` via `manage_subagents(Action="kill", ConversationIds=["<host-id>"])` (cascading to its Layer 3 subagents). Otherwise, leave finished `review_host` instances idle to preserve local conversation history (Round $N+1$ still spawns a fresh clean-slate Host via Step 2B, never reusing a completed Host).
 3. Archive Round $N$ into `/tmp/deep-review-trace-<short_title>/round-<NN>/`:
    Run the bundled archival script relative to `<skill_dir>` (`.agents/skills/conduct-deep-reviewing-loop` in distributed projects, `skills/conduct-deep-reviewing-loop` in standalone plugin checkouts, or `productivity/conduct-deep-reviewing-loop` in central `myskills`; atomically snapshots target DAs, moves reports/trace/sandbox, preserves pre-mutation `.bak.md` in `da-pre-mutation/`, respects `!PA` retention, and purges `host/Analyzation.md`):
    ```bash
@@ -166,6 +166,8 @@ When `ROUND_REVISION_NEEDED` occurs under `!PA` / `!WA`:
 | `!MOBILE` / `!RESPONSIVE` | Set UX/UI form factor to `CROSS_DEVICE_RESPONSIVE` (loads `UX-MOBILE-RESPONSIVE-PERFORMANCE.md`). Default for desktop/Electron/Tauri apps is `DESKTOP_ONLY` (`UX-DESKTOP-LAYOUT-PERFORMANCE.md`). |
 | `!NCR` | Disable Step 4B Cross-Domain Remediation Review (`Cross-Review: DISABLED` in `Context.md`). Default is enabled. |
 | `!CRC<N>` | Cap Step 4B Cross-Domain Remediation Review waves per role at positive integer `N` (`N >= 1`; `!CRC0` aliases `!NCR`; Default: `UNLIMITED`). When Wave `N` still has `CROSS-GATED` items, `AuthorRole` executes one final incorporation turn without spawning Wave `N+1`, deferring re-verification to the next Primary DAG round. |
+| `!K` | One-shot kill for finished `review_host` instances (can be sent mid-run or standalone after completion): call `manage_subagents(Action="list")` and `manage_subagents(Action="kill", ConversationIds=[...])` ONLY on idle/completed `review_host` subagents (NEVER kill an actively running `review_host` or non-`review_host` subagents, and do NOT enable auto-kill for future rounds). |
+| `!PK` | Persistent kill (start-time or mid-run): immediately kill all idle/completed `review_host` subagents (same filter as `!K`) AND set `Persistent Kill: ENABLED` in `Context.md` (`## Active Modifiers`) so Step 3A terminates each finished `review_host` for the rest of the run (including terminal completion/halt). |
 | `!FPA` | Instantly kill running subagents and pause execution. |
 
 - **`!REF [Role(s)]` (Reference-Only Query)**: Consult matching reviewer guides and domain subdocuments in `<skill_dir>` as a direct knowledge reference without starting a review loop (Default: `auto-select matching roles`; Timing: `Start-time`).
