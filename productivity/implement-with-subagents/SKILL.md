@@ -12,7 +12,8 @@ Execute multi-ticket PRDs or multi-step implementation plans sequentially via su
 1. **Zero Specs in Prompt (No Prompt Telephone Game)**: NEVER summarize, paraphrase, or re-explain requirements or acceptance criteria in the orchestrator prompt. Include ONLY target artifact pointers (ticket/plan path and step/phase scope if applicable), git directives (branch, atomic commit format, final `closes #XX` if issue-backed), and verification commands; subagents MUST read specs directly from disk.
 2. **Sequential Work-Unit Execution**: Dispatch one ticket or plan step/phase at a time for clean atomic commit history and conflict-free testing.
 3. **Data-Driven Context Lifecycle**: Before assigning another work unit to an existing subagent, inspect its context health via `chronicle:get_session_benchmarks` rather than guessing truncation or saturation.
-4. **Pre-Dispatch Review Gate**: Before dispatching any ticket from a PRD, read `Review Status` in `PRD.md`. If `TO_BE_REVIEWED` (and unreviewed execution was not explicitly authorized), STOP and ask the user whether to review the PRD first or proceed anyway.
+4. **Resume Existing Subagent First**: When an in-flight subagent stops or enters `errored`/`idle` state (e.g. `429 RESOURCE_EXHAUSTED`, server restart, transient timeout) before completing its work unit, attempt to resume it via `send_message` first rather than killing and spawning a new one (unless `send_message` fails to revive it).
+5. **Pre-Dispatch Review Gate**: Before dispatching any ticket from a PRD, read `Review Status` in `PRD.md`. If `TO_BE_REVIEWED` (and unreviewed execution was not explicitly authorized), STOP and ask the user whether to review the PRD first or proceed anyway.
 
 ## Workflow
 
@@ -79,8 +80,16 @@ Before sending a follow-up work unit to an existing subagent, call `chronicle:ge
 | :--- | :--- |
 | `Truncation Count` (`Checkpoint Count - 1`) `> 0` | **SPAWN NEW**: Context was truncated/compressed and precision is degraded. |
 | `Curr. Context >= 90,000` tokens | **SPAWN NEW**: Near capacity; risks mid-turn truncation on next work unit. |
-| `Checkpoint Count == 1` AND `Curr. Context < 90,000` | **REUSE SUBAGENT**: Healthy reasoning history and token headroom. |
+| `Checkpoint Count <= 1` (zero truncations) AND `Curr. Context < 90,000` | **REUSE SUBAGENT**: Healthy reasoning history and token headroom. |
 
 If `chronicle:get_session_benchmarks` is unavailable in the active runtime, default to **SPAWN NEW** for every work unit rather than guessing context headroom.
+
+### 3. Resume Interrupted or Errored Subagents
+
+When a subagent stops mid-work-unit (`errored` from `429 RESOURCE_EXHAUSTED`/transient failure, `idle` without a completion report, or after a server restart):
+1. Run `manage_subagents(Action="list")` to inspect its state. If `running`, wait without spawning a duplicate.
+2. If `idle` or `errored`, call `send_message` to that existing `conversationId`:
+   `"Resume implementing the assigned work unit from your current progress (check git status/diff and remaining unchecked items in the Target Artifact) and report back when done."`
+3. Kill and **SPAWN NEW** only if `send_message` fails to revive it or it errors unrecoverably after resuming.
 
 After each subagent reports done, verify tests and the commit range (`git log <base>..HEAD`) on the target branch before dispatching the next work unit.
