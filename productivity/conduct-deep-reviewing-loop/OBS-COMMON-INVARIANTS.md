@@ -7,7 +7,7 @@ Universal requirements for error context preservation, silent failure eliminatio
 * [ ] **Structured Error Context**: Do all error capture points record runtime context (operation name, entity identifier, failure timestamp, root cause message)?
 * [ ] **Stack Trace Preservation**: When rethrowing or wrapping exceptions, is the original stack trace preserved via error chaining (e.g. `cause` property or inner error wrapping)?
 * [ ] **Anti-Swallowing in Primary Execution Paths**: Are empty `catch` blocks, unhandled promise rejections, and discarded error return values eliminated from domain, business, data processing, and primary I/O paths? (Idempotent non-critical resource teardown in `finally` blocks, e.g. unlinking staging files, is exempt per archetype subdocuments).
-* [ ] **Sensitive Data Redaction**: Are passwords, authentication tokens, API keys, credit card numbers, and session cookies scrubbed from logs and telemetry payloads before emission?
+* [ ] **Sensitive Data Redaction vs. Diagnostic Fingerprints**: Are secrets and credentials (passwords, authentication tokens, API keys, credit card numbers, session cookies) omitted or replaced with `"[REDACTED]"` (never fingerprinted), while correlatable non-secret PII or local paths (emails, usernames, file paths) use safe diagnostic fingerprints (e.g. basename, masked domain, or keyed/salted short hash) instead of opaque `"[REDACTED]"`?
 * [ ] **Non-Blocking Telemetry**: Does telemetry emission avoid crashing business logic when telemetry sinks are unavailable or rate-limited?
 * [ ] **Exhaustion-Gated Retry Telemetry**: In transient retry loops that re-raise on exhaustion or log on final failure, intermediate attempt telemetry is optional and MUST NOT be classified as a blocking defect.
 

@@ -41,7 +41,7 @@ Audits boundary conditions, failure paths, OS/filesystem hazards, network partit
 
 1. **Boundary Inputs**: Empty collections, `0` / `-0` / `NaN`, max string/buffer lengths, numeric overflows, Unicode/whitespace paths, zero-length or truncated/unterminated frames, non-UTF-8/raw byte strings, and non-canonical root shapes.
 2. **Upstream Ingress Enforcement & Anti-Swallowing**: Are untrusted inputs validated at ingress boundaries, internal invariant breaches allowed to fail fast without leaf fallback masking, and `catch` blocks propagating/logging errors with `cause`?
-3. **Deterministic Resource & Process Cleanup**: Are file descriptors, DB connections, sockets, and child processes cleaned up deterministically via `try/finally` / `defer` / RAII and `SIGTERM`/`SIGINT` handlers?
+3. **Deterministic Resource & Process Cleanup**: Are file descriptors, DB connections, sockets, and child processes cleaned up deterministically via `try/finally` / `defer` / RAII, with `SIGTERM`/`SIGINT` handlers in host applications (or explicit `dispose()` / `Symbol.asyncDispose` in libraries/SDKs, never process signal handlers)?
 4. **Local Filesystem & Cancellation Edge Cases**: Are atomic writes staged in the same directory (avoiding `EXDEV`), transient `EBUSY`/`EPERM` locks handled, incomplete `.tmp` files unlinked on `ENOSPC` or `AbortSignal` cancellation, and symlink loops (`ELOOP`) prevented?
 5. **Network & IPC Faults**: Do outbound calls enforce explicit connection/read/write timeouts, bounded retries with exponential backoff + full jitter, and circuit breakers?
 
