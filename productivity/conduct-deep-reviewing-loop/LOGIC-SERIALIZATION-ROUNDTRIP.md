@@ -1,6 +1,6 @@
 # Serialization, Parsing, and Bidirectional Round-Trip Invariants
 
-Audits read-write symmetry, dual-representation synchronization, wire-type fidelity, path addressing, framing termination, and text-encoding boundaries in parsers, serializers, format-preserving editors, and bidirectional mappers.
+Audits read-write symmetry, dual-representation synchronization, wire-type fidelity, path addressing, and multi-frame cursor invariants in parsers, serializers, format-preserving editors, and bidirectional mappers.
 
 ## Domain Audit Checklist
 
@@ -15,10 +15,9 @@ Audits read-write symmetry, dual-representation synchronization, wire-type fidel
 ### 3. Unambiguous Path Addressing
 - [ ] **Delimiter-Safe Flattened Paths**: When flattening nested maps/objects into delimited string paths (dot-paths, slash-paths, CLI/config keys) and resolving edits back into nested structures, require delimiter escaping or structured segment arrays whenever source keys may contain the delimiter character. Reject raw `key.split(sep)` lookups on unescaped keys.
 
-### 4. Framing, Termination & Text-Encoding Boundaries
+### 4. Multi-Frame Cursor & Loop-Termination Invariants
 - [ ] **Post-Loop Terminator Verification**: Loops scanning length-prefixed, sentinel-terminated, or table-driven frames MUST verify an explicit completion invariant after loop exit (e.g., `terminatorOffset !== null`) rather than treating EOF on a record boundary as a valid terminator, and MUST guard sentinel checks before reading trailing header fields.
-- [ ] **Zero-Length Payloads & Multi-Frame Cursors**: Verify empty frames, zero-length entries, and concatenated multi-frame streams advance cursors deterministically without out-of-bounds reads, false short-read errors, or silently dropping frames after the first.
-- [ ] **Explicit Byte-to-Text Decoding**: When a source format permits raw byte strings or non-UTF-8 encodings (e.g., legacy charsets, binary strings without encoding tags), explicitly define charset decoding and fallback behavior at the decode boundary instead of assuming UTF-8 strings everywhere.
+- [ ] **Deterministic Multi-Frame Cursor Advancement**: Concatenated multi-frame or multi-record streams MUST advance cursors symmetrically across read and write paths without silently stopping after the first frame or desynchronizing frame counts.
 
 ## Concrete Anti-Patterns
 

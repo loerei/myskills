@@ -4,8 +4,8 @@ Domain cross-review protocol for validating `<AuthorRole>`'s proposed remediatio
 
 ## 1. Precedence & Isolation Protocol
 
-- **Guide Override Precedence**: This guide strictly overrides `<CrossReviewerRole>-REVIEWER-GUIDE.md` §1 (`Protocol`), §4 (`Verdict Rules`), and §5 (`Gate Response`). Use `<CrossReviewerRole>-REVIEWER-GUIDE.md` **solely** for its §2 Audit Checklist and §3 Domain Subdocuments Routing Table.
-- **Execution Sequence**: Read in order: (1) this `CR-Guide.md`, (2) `Domain Context` (`Context.md`), (3) `Target Remediation` (`<review_dir>/reports/<AuthorRole>.md`), (4) `Domain Guide` (`<CrossReviewerRole>-REVIEWER-GUIDE.md`) and ONLY matching §3 domain subdocuments via your native file-reading tool.
+- **Guide Override Precedence**: This guide strictly overrides `<CrossReviewerRole>-REVIEWER-GUIDE.md`'s Core Review Protocol, Miss-Probability Gate, Verdict Rules, and Gate Response sections. Use `<CrossReviewerRole>-REVIEWER-GUIDE.md` **solely** for its Audit Checklist and Domain Subdocuments Routing Table.
+- **Execution Sequence**: Read in order: (1) this `CR-Guide.md`, (2) `Domain Context` (`Context.md`), (3) `Target Remediation` (`<review_dir>/reports/<AuthorRole>.md`), (4) `Domain Guide` (`<CrossReviewerRole>-REVIEWER-GUIDE.md`) and ONLY matching domain subdocuments from its Routing Table via your native file-reading tool.
 - **Clean-Slate Isolation**: Inspect ONLY `Context.md`, `Target Remediation`, `Target DA(s)` (plus declared `Upstream` DAs), relevant codebase files/configs/fixtures on disk, and matching guides. NEVER inspect `<review_dir>/host/` or other roles' reports/sandboxes. Run temporary verification probes ONLY inside `Sandbox Directory`; write final evaluation directly via your native file-writing tool.
 - **Disk Ground-Truth Pre-Verification**: Before raising any blocking requirement or advisory suggestion, verify all referenced APIs, file paths, module symbols, adjacent test fixtures, and toolchain/runner configs directly on disk. NEVER assert unverified paths or behavior from memory.
 

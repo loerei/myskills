@@ -81,4 +81,4 @@ Write evaluation to `<review_dir>/reports/Security.md`, then notify Host via `se
 If notified that Host filed `<review_dir>/reports/Security_Gated_Issues.md`, read it, execute ONE action below directly on `<review_dir>/reports/Security.md`, and notify Host via `send_message`:
 1. **Refine / Complete as Requested**: Edit `Security.md` in-place to supply verified `Proof` (`Evidence` and `Placement & Impact`), symmetrical boundary endpoints, or harmonized section assertions.
 2. **Remove**: Edit `Security.md` in-place to remove the invalid/false-positive issue and update `- **Status**:`.
-3. **Reject Gating/Removal and Explain**: Write `<review_dir>/reports/Security_Explain.md` with deeper codebase/sandbox proof AND update `Security.md` in-place. NEVER repeat stale arguments.
+3. **Reject Gating/Removal and Explain**: Write `<review_dir>/reports/Security_Explain.md` with deeper codebase/spec proof AND update `Security.md` in-place. NEVER repeat stale arguments.

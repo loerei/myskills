@@ -132,6 +132,7 @@ Host executes Layer 3 reviewers in dependency order across the active selected r
   - `Architect` and `Logic` MUST ALWAYS be `INCLUDED`.
   - `Progress` MUST be `INCLUDED` for multi-phase/multi-ticket epics, roadmaps, or WBS plans; `EXCLUDED` for single-ticket/simple plans.
   - `DataMigration` MUST be `EXCLUDED` if `## Data Storage & Migration Scope` in `Context.md` specifies `Persistence Status: NO_PERSISTENCE`, and `INCLUDED` if `TOUCHES_PERSISTENCE`.
+  - `Security` MUST be `EXCLUDED` if `## Security Scope & Threat Model Tier` in `Context.md` specifies `Security Status: NO_SECURITY_BOUNDARY`, and `INCLUDED` if `TOUCHES_SECURITY_BOUNDARY`.
   - `DataScience` MUST be `EXCLUDED` if `## Data Science & ML Modeling Scope` in `Context.md` specifies `ML Status: NO_DATA_SCIENCE`, and `INCLUDED` if `TOUCHES_DATA_SCIENCE` (recording declared `Objective Regime`, `Active Subsystems`, and `DA Constraints`).
   - `Observability` MUST be `EXCLUDED` if `## Observability Scope & Monitoring Archetype` in `Context.md` specifies `Observability Status: NO_OBSERVABILITY`, and `INCLUDED` if `TOUCHES_OBSERVABILITY`.
   - Remaining specialist roles are marked `INCLUDED` or `EXCLUDED` with concrete technical justification.
