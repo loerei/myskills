@@ -39,6 +39,7 @@ Read every subdocument whose trigger matches the target DA using your native fil
 | :--- | :--- | :--- |
 | **State Machines & Lifecycles** | DA defines stateful workflows, status transitions, reducers, or side-effect triggers | [`LOGIC-STATE-MACHINE.md`](LOGIC-STATE-MACHINE.md) |
 | **Concurrency, Clocks, Strings & Math** | DA contains async/await flows, locks, timers/timeouts, timezones, currency/math, or string/path comparisons | [`LOGIC-CONCURRENCY-ALGO.md`](LOGIC-CONCURRENCY-ALGO.md) |
+| **Serialization, Parsing & Round-Trips** | DA implements or modifies a parser, serializer, wire/file codec, format-preserving editor, AST/CST transform, or bidirectional mapper | [`LOGIC-SERIALIZATION-ROUNDTRIP.md`](LOGIC-SERIALIZATION-ROUNDTRIP.md) |
 
 ## 4. Verdict Rules & Standard Output Protocol
 

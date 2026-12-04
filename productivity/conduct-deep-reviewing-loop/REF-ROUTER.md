@@ -50,6 +50,7 @@ Use this index when `!REF` is active to select ONLY the matching reviewer guides
 | [`LOGIC-REVIEWER-GUIDE.md`](LOGIC-REVIEWER-GUIDE.md) | State machines, async concurrency, clocks, string normalization, or brownfield field/i18n parity |
 | [`LOGIC-STATE-MACHINE.md`](LOGIC-STATE-MACHINE.md) | Stateful workflows, transitions, reducers, and post-commit side-effect isolation |
 | [`LOGIC-CONCURRENCY-ALGO.md`](LOGIC-CONCURRENCY-ALGO.md) | Async races, `AbortController`, locks, monotonic clocks, Unicode NFC, and exact math |
+| [`LOGIC-SERIALIZATION-ROUNDTRIP.md`](LOGIC-SERIALIZATION-ROUNDTRIP.md) | Parser/serializer symmetry, dual-representation sync, wire-type fidelity, and framing termination |
 | [`DATA-SCIENCE-REVIEWER-GUIDE.md`](DATA-SCIENCE-REVIEWER-GUIDE.md) | Statistical validity, ML splits, ONNX export parity, or analytical reporting |
 | [`DS-COMMON-FOUNDATIONS.md`](DS-COMMON-FOUNDATIONS.md) | Leakage prevention, CV splits, causal lags, tensor shapes, and reproducibility |
 | [`DS-CUSTOM-DL-AND-ONNX.md`](DS-CUSTOM-DL-AND-ONNX.md) | Custom neural architectures, training loops, quantization, and ONNX runtime parity |
