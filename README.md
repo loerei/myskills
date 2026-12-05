@@ -18,7 +18,7 @@ I group my custom skills into 5 main categories:
 - **`design/`**: UI hierarchy, visual restraint, and UX interaction patterns (`ui-design`, `ux-interaction`).
 - **`engineering/`**: TDD, debugging, domain modeling, refactoring, architecture (e.g., `tdd`, `diagnose`, `improve-codebase-architecture`).
 - **`quality/`**: SonarQube/SonarCloud remediation, benchmark testing, git guardrails (e.g., `sonar-remediation`, `sonarcloud-ci-workflow`).
-- **`productivity/`**: Workflows, PR generation, issue triage, reviewer loops, skill management (e.g., `conduct-reviewing-loop`, `write-pr`, `write-for-ai`, `manage-custom-skills`).
+- **`productivity/`**: Workflows, PR generation, issue triage, reviewer loops, skill management (e.g., `conduct-reviewing-loop`, `pr`, `write-for-ai`, `manage-custom-skills`).
 - **`personal/`**: My Obsidian vault note management, drafting, narrative editing (e.g., `obsidian-vault`, `writing-beats`).
 
 ### Integrated Upstream Skills

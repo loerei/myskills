@@ -1,9 +1,9 @@
 ---
-name: write-pr
-description: Use when asked to draft, format, or update a GitHub Pull Request description.
+name: pr
+description: Use when asked to open, draft, format, or update a GitHub Pull Request.
 ---
 
-# Write PR
+# PR
 
 Format and synchronize GitHub Pull Request descriptions using Conventional Commits and plain English.
 

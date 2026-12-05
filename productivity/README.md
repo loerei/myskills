@@ -41,6 +41,7 @@ Model- or user-reachable (equipped with rich trigger phrasing so agents can auto
 - **[grilling](./grilling/SKILL.md)** — Interview the user relentlessly about a plan, decision, or idea until every branch of the decision tree is resolved.
 - **[manage-custom-skills](./manage-custom-skills/SKILL.md)** — Create, update, and distribute custom agent skills from the central repository to project workspaces.
 - **[manage-global-policies](./manage-global-policies/SKILL.md)** — Create, update, or edit global policy rules for AI agents across multi-IDE platforms.
+- **[pr](./pr/SKILL.md)** — Open, draft (`!DRF`), format, and sync GitHub Pull Requests according to repository guidelines.
 - **[prompt-override-architecture](./prompt-override-architecture/SKILL.md)** — Design and debug system instruction overrides in AI-facing policy documents using the 3-Layer Override Pattern.
 - **[qa](./qa/SKILL.md)** — Interactive QA session where user reports bugs conversationally, and the agent files GitHub issues.
 - **[review](./review/SKILL.md)** — Perform comprehensive code reviews, plan checks, and quality audits.
@@ -53,6 +54,5 @@ Model- or user-reachable (equipped with rich trigger phrasing so agents can auto
 - **[write-a-request](./write-a-request/SKILL.md)** — Author structured, behavioral feature and change requests.
 - **[write-a-skill](./write-a-skill/SKILL.md)** — Create new agent skills with proper structure, progressive disclosure, and bundled resources.
 - **[write-for-ai](./write-for-ai/SKILL.md)** — Edit, deslop, or write AI-facing text (prompts, rules, tool schemas, error messages). Subdoc: [REFERENCE.md](./write-for-ai/REFERENCE.md).
-- **[write-pr](./write-pr/SKILL.md)** — Write and format GitHub Pull Requests according to standard repository guidelines.
 - **[write-skill-dttc](./write-skill-dttc/SKILL.md)** — Audit human-in-the-loop UX friction in target skill workflows and append standardized Domain Terms and Tag Commands (DTTC). Subdoc: [REFERENCE.md](./write-skill-dttc/REFERENCE.md).
 - **[write-skill-subdocs](./write-skill-subdocs/SKILL.md)** — Extract supporting material from `SKILL.md` into disclosed sub-documents using mathematical bounds and decision matrix. Core SSOT: [HEURISTICS.md](./writing-great-skills/HEURISTICS.md).
