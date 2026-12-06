@@ -28,7 +28,7 @@ flowchart TD
 
     HasSubagent -->|"Yes"| QueryBench["Call chronicle: get_session_benchmarks<br/>for subagent sessionId"]
 
-    QueryBench --> EvaluateHealth{"Evaluate Context Health:<br/>• Checkpoint Count == 1 (Truncation count == 0)?<br/>• Curr. Context < 90,000 tokens?"}
+    QueryBench --> EvaluateHealth{"Evaluate Context Health:<br/>• Checkpoint Count == 1 (Truncation count == 0)?<br/>• Curr. Context < 150,000 tokens?"}
 
     EvaluateHealth -->|"Healthy (Pass)"| ReuseSubagent["send_message (Continue Subagent)<br/>Pass next Work Unit pointer + Git mandate"]
     EvaluateHealth -->|"Degraded / Truncated (Fail)"| SpawnNew
@@ -79,8 +79,8 @@ Before sending a follow-up work unit to an existing subagent, call `chronicle:ge
 | Chronicle Metric Condition | Action |
 | :--- | :--- |
 | `Truncation Count` (`Checkpoint Count - 1`) `> 0` | **SPAWN NEW**: Context was truncated/compressed and precision is degraded. |
-| `Curr. Context >= 90,000` tokens | **SPAWN NEW**: Near capacity; risks mid-turn truncation on next work unit. |
-| `Checkpoint Count <= 1` (zero truncations) AND `Curr. Context < 90,000` | **REUSE SUBAGENT**: Healthy reasoning history and token headroom. |
+| `Curr. Context >= 150,000` tokens | **SPAWN NEW**: Near capacity; risks mid-turn truncation on next work unit. |
+| `Checkpoint Count <= 1` (zero truncations) AND `Curr. Context < 150,000` | **REUSE SUBAGENT**: Healthy reasoning history and token headroom. |
 
 If `chronicle:get_session_benchmarks` is unavailable in the active runtime, default to **SPAWN NEW** for every work unit rather than guessing context headroom.
 
