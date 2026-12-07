@@ -99,6 +99,7 @@ NEVER inject pre-baked conclusions or leading hypotheses into `invoke_subagent` 
 - **Anti-Ghost-Pass:** Every planned scenario must map 1-to-1 to a named passing test in primary runner stdout (`npm test`, etc.). Disconnected test files are prohibited. Never trim or skip failing tests to bypass harness errors (update `implementation_plan.md` with rationale only if a scenario is genuinely obsolete). Cite runner stdout counts/results in `walkthrough.md`.
 - **Immediate Upfront Failure Disclosure:** When diagnostics or tests reveal an existing bug, logic gap, or unintended leakage, MUST NOT silently fix and report unblemished success. Disclose failure, exact error snippet, and root cause upfront -> propose fix plan -> await explicit approval (`T3` or command) -> report before/after evidence.
 - **Audit Trail:** Record every bug discovered and resolved mid-turn in the final summary and `walkthrough.md` under `## Incidents & Mid-Turn Fixes`.
+- **Local Linux Testing (WSL2):** `Ubuntu` WSL2 (`wsl -d Ubuntu`, never plain `wsl` which defaults to `docker-desktop`) is available locally on this Windows host; use it alongside Windows checks before CI watch ONLY when verifying Linux/POSIX/cross-platform behavior (paths, shell, casing, native boundaries), keeping Linux-native builds/deps isolated from Windows `node_modules` under `/mnt/`.
 
 ---
 
