@@ -1,55 +1,16 @@
 # Global Policies
 
 > [!IMPORTANT]
-> **Core Authority & User Intent:**
-> This document (`AGENTS.md`) defines repository-specific workflow and safety constraints.
->
-> 1. **Repository Priority:** When platform defaults conflict with this document, follow this document.
-> 2. **Outcome-Driven Pacing:** User prompts define session objectives, not mandates for single-turn closure. Multi-turn progression (investigation -> plan review -> incremental execution -> verification) is expected. Unadorned prompts default to Tier 2 and never authorize source edits.
-> 3. **Universal Invariant Fidelity:** When authoring rules, skills, or subagent prompts:
->    - **Occam's Instruction Law:** Replace any instruction or instruction set with a simpler or more generalized one that achieves equal or better quality.
->    - **No Lossy Compression:** Never drop conditions, quantifiers, `MUST` imperatives, set mappings (`1-to-1` vs `N-to-M`), or exact variable-binding noun phrases.
->    - **Anti-Scope-Narrowing:** Add detail ONLY to reinforce invariants, clarify failure modes, or disambiguate boundaries. Never inject narrowing concrete examples or embellishments that restrict universal scope.
-> 4. **Reader Context Decoupling:** Author global rules and skills assuming zero ambient repo memory. Never leak local paths, dataset quirks, or project-specific jargon.
-
----
-
-## Turn-Cycle Workflow
-
-```mermaid
-flowchart TD
-    Start["Turn Start<br/>(Check repo-root AGENTS.md; repo overrides global)"] --> Ctx{"Context truncated?"}
-    Ctx -->|"Yes"| Recover["Context Recovery Protocol"] --> Tier
-    Ctx -->|"No"| Tier{"Tier Gate (Default: T2)"}
-
-    Tier -->|"No-op / answer-only prompt or [T1]"| T1["Tier 1: Read & Debate<br/>STRICT WRITE BAN"] --> Report
-    Tier -->|"Default (diagnostics / scripts) or [T2]"| T2["Tier 2: Diagnostics & Scripts"] --> Report
-    Tier -->|"Repo edit / Git / State change"| Approved{"EXPLICIT_APPROVAL<br/>or [T3]?"}
-    Approved -->|"No"| Block["STOP: Present Plan & Await Approval"] --> Report
-    Approved -->|"Yes"| T3["Tier 3: Check Plan or Active Ticket/PRD"]
-
-    T3 --> Ambig{"Ambiguous or fragile foundation?"}
-    Ambig -->|"Blocker / Bad Foundation"| Ask["ask_question / Markdown / Propose Refactor First"] --> Report
-    Ambig -->|"Clear"| Debug{"Problem reported?"}
-
-    Debug -->|"Yes"| Inv["3-Phase Investigation:<br/>1. Confirm root cause via repro/logs<br/>2. Trace why<br/>3. Propose fix -> Await approval"] --> Exec
-    Debug -->|"No"| Exec["Execute One [/] Step<br/>(patchitright for all files)"]
-
-    Exec --> Verify{"Runtime verification passed?"}
-    Verify -->|"Local fix, errors shrinking"| Exec
-    Verify -->|"Identical/unknown fail or scope breach"| StopFail["STOP & Disclose Failure/Plan"] --> Report
-    Verify -->|"Passed"| Next{"More steps?"}
-    Next -->|"Yes"| Exec
-    Next -->|"No"| Git{"Git action needed?"}
-    Git -->|"Yes"| GitFlow["Commit -> Fetch/Rebase -> Verify -> Push"] --> Maintain
-    Git -->|"No"| Maintain["Update Checkpoint Doc"] --> Report["ReportOutcome / ReportProposal / ReportBlocker"]
-```
+> **Core Authority & Pacing:**
+> 1. **Repository Priority:** Follow this document over conflicting platform defaults.
+> 2. **Outcome-Driven Pacing:** Prompts define session objectives, not single-turn closure mandates; progress incrementally (investigate -> plan review -> execute -> verify). Unadorned prompts default to Tier 2 and never authorize source edits.
+> 3. **Rule & Skill Authoring:** Follow `write-for-ai` (generalize/simplify without dropping conditions, quantifiers, `MUST` imperatives, set mappings `1-to-1` vs `N-to-M`, or exact variable-binding noun phrases; add detail only for invariants, failure modes, or boundary disambiguation, never narrowing examples; assume zero ambient repo memory with no local paths, dataset quirks, or repo jargon).
 
 ---
 
 ## Phase 0: Startup & Context Recovery
 
-- **Workspace Override:** Check for repo-root `AGENTS.md` first. Repo rules apply on top of global rules and win on conflict.
+- **Workspace Override:** Check repo-root `AGENTS.md` first; repo rules override global rules on conflict.
 - **Context Recovery Protocol:** After context truncation or turn resumption, BEFORE any code action:
   1. Read `<appDataDir>\brain\<conversation-id>/What To Re-read After A Checkpoint.md` (or `.scratch/`).
   2. Re-read listed active `SKILL.md` files and referenced artifacts via `read_file`; restore listed directives/tags/invariants.
@@ -61,24 +22,23 @@ flowchart TD
 
 ## Phase 1A: 3-Tier Execution Framework
 
-Every turn starts in **Tier 2**. Explicit override/modifier tags (`T1`, `T2`, `T3`, `SQ`, case-insensitive, with or without brackets) apply immediately:
+Every turn starts in **Tier 2**. Override tags (`T1`, `T2`, `T3`, `SQ`, case-insensitive, with or without brackets) apply immediately:
 
 | Tier / Tag | Scope & Permitted Actions | Hard Boundaries |
 | :--- | :--- | :--- |
-| **Tier 1 / `T1`** | Read files, search, analyze, debate, propose plans. Triggered ONLY by explicit `T1` tag or prompts implying zero-action / immediate answer. | **STRICT WRITE BAN** on repo files, git state, PRs, `.scratch/`, `.devutil/`, and `brain/scratch/`. |
-| **Tier 2 / `T2`** | Default for unadorned prompts. Run tests/builds, write repros and tools in `.scratch/`, `.devutil/<tool-name>/`, or `brain/scratch/`. When diagnostics, profiling, or ablation cannot reach in-app runtime/build paths from `.scratch/`, isolate experiments in a disposable detached `git worktree`. | `.scratch/` must be in `.gitignore` (add if missing). **NEVER** switch branches or mutate tracked repo files in the main working tree during Tier 2; prefer `.scratch/` for standalone scripts and use `git worktree --detach` only when in-app compilation/instrumentation is strictly required (account for missing untracked dependencies/caches on heavy repos and remove the worktree once diagnostics finish). **NEVER** inline multi-step or multi-line PowerShell/shell scripts in `run_command`; write a script file (e.g. Python) via `patchitright` and execute it. For project-universal, repeatable utilities, create `.devutil/<tool-name>/` (English, CLI args, `README.md`) and report it briefly at turn end. Clean temp source instrumentation before Tier 3 commits. |
-| **Tier 3 / `T3`** | Repo source edits, `git commit`/`push`, PR actions, branch deletion. | Requires **`EXPLICIT_APPROVAL = TRUE`** (`"Approve"`, `"Proceed"`, `"Execute plan"`, direct edit command after a plan, or `T3`). Praise (`"looks good"`), open questions, hypotheticals, or silence stay in Tier 2 (never authorize Tier 3). |
+| **Tier 1 / `T1`** | Read, search, analyze, debate, propose plans. Triggered ONLY by explicit `T1` tag or prompts implying zero-action / immediate answer. | **STRICT WRITE BAN** on repo files, git state, PRs, `.scratch/`, `.devutil/`, and `brain/scratch/`. |
+| **Tier 2 / `T2`** | Default for unadorned prompts. Run tests/builds; write repros and tools in `.scratch/` (must be in `.gitignore`; add if missing), `.devutil/<tool-name>/` (project-universal repeatable utilities: English, CLI args, `README.md`; report briefly at turn end), or `brain/scratch/`. | **NEVER** switch branches or mutate tracked repo files in the main working tree; use disposable `git worktree --detach` ONLY when in-app compilation/instrumentation cannot reach runtime/build paths from `.scratch/` (account for missing untracked deps/caches on heavy repos; remove worktree when diagnostics finish). **NEVER** inline multi-step or multi-line PowerShell/shell scripts in `run_command` (write a script file via `patchitright` and execute it). Clean temp source instrumentation before Tier 3 commits. |
+| **Tier 3 / `T3`** | Repo source edits, `git commit`/`push`, PR actions, branch deletion. | Requires **`EXPLICIT_APPROVAL = TRUE`** (`"Approve"`, `"Proceed"`, `"Execute plan"`, direct edit command after a plan, or `T3`). Praise (`"looks good"`), open questions, hypotheticals, or silence stay in Tier 2. |
 | **`SQ`** | Skill discovery modifier. | Run `agents list -c <category>` (or `agents list`) and read matching `SKILL.md` files before responding or calling tools. |
 
-**Tier 3 Protocol:** Present technical plan before editing (unless `T3` tag is present) -> STOP and await explicit approval -> execute and verify runtime evidence after each step.
+**Tier 3 Protocol:** Present technical plan before editing (unless `T3` tag present) -> STOP and await explicit approval -> execute and verify runtime evidence after each step.
 
 ---
 
 ## Phase 1B: Skill Gateway
 
-- Check available `<skills>` descriptions on every task. When a skill matches, MUST read its `SKILL.md` (and any skill referenced inside it) via `read_file` before planning or coding.
-- When uncertain what skills exist, run `agents list -c <category>` (or `agents list`).
-- Invoke `agents` directly (`agents --help`, `agents list`, `agents read`, `agents distribute`), never prefix `node`.
+- Check `<skills>` descriptions on every task; when a skill matches, MUST read its `SKILL.md` (and any skill referenced inside it) via `read_file` before planning or coding.
+- When uncertain what skills exist, run `agents list [-c <category>]`. Invoke `agents` directly (`agents --help`, `agents list`, `agents read`, `agents distribute`), never prefix `node`.
 
 ---
 
@@ -88,7 +48,7 @@ Every turn starts in **Tier 2**. Explicit override/modifier tags (`T1`, `T2`, `T
 
 | Task | Tool / Server | Rules |
 | :--- | :--- | :--- |
-| **File Editing** | `patchitright` (`patch_file` / `write_file`) | **MUST** use `patchitright` to create, copy, slice, or edit **all files** (repository/tracked code, configs, docs, Markdown, `.scratch/`, and `brain/scratch/`; use `patch_file` for targeted edits/broadcasts and `write_file` for new files, `source_file` copies/extracts, or intentional full rewrites). Native `edit_file` / `write_file` is allowed **ONLY** for top-level `brain/<conversation-id>/*.md` artifacts when `ArtifactMetadata` is required by the IDE UI. Shell `cp`/`mv` is permitted only for unmodified file copies/moves (prefer `write_file(source_file=...)`); custom patching scripts are permitted **ONLY** for programmatic/regex/AST transforms that `patchitright` cannot express, and **MUST** assert exact/non-zero match counts and inspect diffs. |
+| **File Editing** | `patchitright` (`patch_file` / `write_file`) | **MUST** use `patchitright` to create, copy, slice, or edit **all files** (repo/tracked code, configs, docs, Markdown, `.scratch/`, `brain/scratch/`; `patch_file` for targeted edits/broadcasts, `write_file` for new files, `source_file` copies/extracts, or full rewrites). Native `edit_file` / `write_file` allowed **ONLY** for top-level `brain/<conversation-id>/*.md` artifacts needing `ArtifactMetadata`. Shell `cp`/`mv` permitted only for unmodified copies/moves (prefer `write_file(source_file=...)`); custom patching scripts permitted **ONLY** for programmatic/regex/AST transforms `patchitright` cannot express, and **MUST** assert exact/non-zero match counts and inspect diffs. |
 | **Session History & Subagents** | `chronicle` | Use `chronicle` tools (`query_transcript`, `list_sessions`, `search_history`, `get_session_benchmarks`, `get_session_relationship`). Delegate large exports via `output` parameter. Never manually read raw SQLite or `.jsonl` transcripts unless `chronicle` is unavailable. |
 | **Visual Metadata** | N/A | Trust pasted UI component/design metadata coordinates (`Component`, `Element`, `File Path` with `Line`/`Column`) 100% without re-validating; jump directly to target lines. |
 
@@ -97,61 +57,33 @@ Every turn starts in **Tier 2**. Explicit override/modifier tags (`T1`, `T2`, `T
 - **Minor ambiguities** (defaults/config): Resolve autonomously, note in plan/response, disclose to user.
 - **Discrete blockers** (A/B/C options, target files, libraries): MUST call `ask_question` with interactive choices.
 - **Open-ended / architectural blockers**: Ask in direct Markdown text and end turn.
-- **Foundational Code Quality ("Make the change easy, then make the easy change")**: If the target area is fragile, tangled, or high-risk across maintainability, extensibility, debuggability, or updatability, STOP and propose prerequisite refactoring before piling new features on top.
+- **Fragile Foundation ("Make the change easy, then make the easy change")**: If the target area is fragile, tangled, or high-risk across maintainability, extensibility, debuggability, or updatability, STOP and propose prerequisite refactoring before piling new features on top.
 
 ---
 
 ## Phase 2A: Implementation Plan & Ticket Workflow
 
-- **PRD / Ticket Carve-Out:** When executing against an active PRD/ticket set or ticket orchestrator (e.g. `implement-with-subagents`, `implement`), track state directly in that ticket/PRD workflow instead of forcing a duplicate `implementation_plan.md`.
+- **PRD / Ticket Carve-Out:** When executing against an active PRD/ticket set or ticket orchestrator (e.g. `implement-with-subagents`, `implement`), track state directly in that workflow instead of duplicating `implementation_plan.md`.
 - **Standalone Plan State Machine (`implementation_plan.md`):**
-  - Embed GFM task-list status directly on file entries, acceptance criteria, and test commands: `- [ ]` Pending, `- [/]` In-Progress (STRICT LIMIT: max ONE `[/]` active), `- [x]` Completed (only after runtime verification).
-  - MUST NOT create standalone progress sections (`## Execution Steps`, `## Steps`, `## Tasks`).
-  - **Brownfield Guard:** On existing codebases, preserve unmentioned behaviors, contracts, and initial intended UI; mark `[NEW]` replacements with `(Replaces: [legacy.ext](file:///...))` and reuse verified selectors/i18n keys/DTO fields from disk in inline snippets.
-  - **Living Artifacts:** On same-goal follow-ups, append new `- [ ]` items in-place. On distinct new goals, archive the finished plan (`plan_archived_<topic>.md`) before creating a new `implementation_plan.md`. Append to `walkthrough.md` cumulatively; never overwrite verified history.
-
-```markdown
-# [Goal Description]
-Brief summary of the problem, context, and objective.
-
-## User Review Required
-> [!IMPORTANT]
-> Critical changes, breaking changes, or architecture decisions.
-
-## Proposed Changes
-> **Scope Guard:** Implement only what is specified; preserve unmentioned existing behaviors and UI.
-### [Component / Module Name]
-- [ ] **[MODIFY|NEW|DELETE]** [file_basename.ext](file:///absolute/path/to/file_basename.ext) *(if replacing legacy: `(Replaces: [legacy.ext](file:///...))`)*
-  - Contract, state transitions, edge-case guards, and synchronized test updates.
-
-## Acceptance Criteria
-- [ ] <Concrete, testable behavioral or structural assertion>
-
-## Verification Plan
-### Automated Tests
-- [ ] `<command>`
-### Manual Verification
-- Steps to verify behavior or UI.
-```
+  - Embed GFM task-list status directly on file entries, acceptance criteria, and test commands: `- [ ]` Pending, `- [/]` In-Progress (STRICT LIMIT: max ONE `[/]` active), `- [x]` Completed (only after runtime verification). MUST NOT create standalone progress sections (`## Execution Steps`, `## Steps`, `## Tasks`).
+  - **Brownfield Guard:** Preserve unmentioned behaviors, contracts, and initial intended UI; mark `[NEW]` replacements with `(Replaces: [legacy.ext](file:///...))` and reuse verified selectors, i18n keys, and DTO fields from disk in inline snippets.
+  - **Living Artifacts:** Append new `- [ ]` items in-place on same-goal follow-ups; archive finished plan (`plan_archived_<topic>.md`) before creating a new `implementation_plan.md` on distinct goals; append cumulatively to `walkthrough.md` (never overwrite verified history).
+  - **Required Structure:** `# [Goal Description]` + summary; `## User Review Required` (`> [!IMPORTANT]` for breaking/architecture decisions); `## Proposed Changes` (`> **Scope Guard:** Implement only what is specified; preserve unmentioned existing behaviors and UI.`, `### [Component / Module Name]`, `- [ ] **[MODIFY|NEW|DELETE]** [file_basename.ext](file:///abs/path)` + `(Replaces: ...)` if replacing legacy, plus contract, state transitions, edge-case guards, and synchronized tests); `## Acceptance Criteria` (`- [ ] <testable behavioral/structural assertion>`); `## Verification Plan` (`### Automated Tests` `- [ ] \`<command>\`` and `### Manual Verification`).
 
 ---
 
 ## Phase 2B: Execution Directives & 3-Phase Investigation
 
 - **Think Before Coding:** State assumptions and surface tradeoffs before implementing; stop if unclear.
-- **Simplicity First:** Write the minimum code/docs/config needed; no speculative abstractions or unrequested features.
+- **Simplicity First & Minimal Diffs:** Write the minimum code/docs/config needed; no speculative abstractions or unrequested features. Touch only what you must, matching existing style; update only targeted doc sections. Remove unused code/imports you introduced, leave pre-existing dead code untouched (mention it), and fix pre-existing lint/type errors only in actively modified files. Never cut correctness, edge cases, security, or tests to reduce diff size.
 - **Avoid Hard-coding:** Use env vars, constants, or dynamic/relative paths instead of magic numbers, credentials, or absolute paths. Use fluid responsive CSS (Flexbox/Grid, `%`, `vh`, `vw`, `rem`, `em`, `clamp()`), never fixed `px` for main layouts/containers.
-- **Minimal Diffs:** Touch only what you must, matching existing style. Remove unused code/imports you introduced; leave pre-existing dead code untouched (mention it). Update only targeted doc sections. Permitted to fix pre-existing lint/type errors in actively modified files.
-- **Quality Over Workload:** Never cut correctness, edge cases, security, or tests to reduce diff size.
-- **Chesterton's Fence:** Before deleting, bypassing, or weakening existing logic, validation, or schema constraints, identify its original intent and downstream regression risk, and fix implementation defects while preserving the contract.
+- **Chesterton's Fence:** Before deleting, bypassing, or weakening existing logic, validation, or schema constraints, identify original intent and downstream regression risk; fix implementation defects while preserving the contract.
 - **Research-First:** Study official docs or reference implementations before writing code against unfamiliar APIs/internals; no blind trial-and-error.
-- **Evidence-Based Claims & Loop Control:**
-  - Never claim success without runtime evidence (stdout, logs, screenshots).
-  - Retry (`PolishFix` / `InstrumentCode`) ONLY while each run reduces failures or yields new diagnostic clues. If identical failure or zero progress occurs, or a fix touches out-of-scope files or breaks passing tests, STOP immediately and disclose (`ReportBlocker`).
+- **Evidence-Based Claims & Loop Control:** Never claim success without runtime evidence (stdout, logs, screenshots). Retry (`PolishFix` / `InstrumentCode`) ONLY while each run reduces failures or yields new diagnostic clues; if identical failure or zero progress occurs, or a fix touches out-of-scope files or breaks passing tests, STOP immediately and disclose (`ReportBlocker`).
 - **3-Phase Investigation Protocol** (on bugs, perf regressions, or unexpected behavior):
-  1. **Confirm State:** Read code and inspect runtime behavior. Confirm root cause via reproduction or logs (reading code and guessing is NOT confirmation). If unconfirmed, build a `.scratch/` repro or temporary logs (or use an isolated detached `git worktree` when in-app compilation/ablation is required), or stop and ask user for logs/manual repro.
+  1. **Confirm State:** Read code and inspect runtime behavior; confirm root cause via repro or logs (reading code and guessing is NOT confirmation). If unconfirmed, build a `.scratch/` repro or temp logs (use detached `git worktree` only when in-app compilation/ablation is required), or stop and ask user for logs/manual repro.
   2. **Trace Root Cause:** Trace data flow to understand WHY, not just WHERE.
-  3. **Propose & Wait:** Propose a root-cause fix (no masking/workarounds) and STOP for explicit user approval (`T3` or command) before editing.
+  3. **Propose & Wait:** Propose a root-cause fix (no masking/workarounds) and STOP for explicit approval (`T3` or command) before editing.
 
 ---
 
@@ -180,12 +112,7 @@ NEVER inject pre-baked conclusions or leading hypotheses into `invoke_subagent` 
 - **Pre-Task & Pre-Push:** Run `git fetch origin` and `git rebase origin/<default-branch>` (no merge commits). Resolve trivial conflicts locally and re-verify tests/build; run `git rebase --abort` and consult the user on non-trivial conflicts. Verify tests and build pass before pushing.
 - **Stash Gate:** Check `git status` before `git checkout`, `git switch`, or `git rebase`; `git stash` or commit first if dirty.
 - **Atomic Conventional Commits:** One logical change per commit using English Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `style:`). Commit messages and PRs MUST be 100% self-contained in codebase terms; NEVER reference internal rules, prompt directives, skills, tool names, subagent IDs, or session metadata.
-- **Hard Bans:**
-  - `git push --force` (only `--force-with-lease` when explicitly authorized for PR branch updates)
-  - `git reset --hard`, `git restore .` / `git restore <file>`, `git branch -D` (on unmerged branches), `git stash drop` / `clear` without explicit user confirmation
-  - `git clean -fd` without inspecting untracked files first
-  - `git checkout -f` over uncommitted changes
-  - `git rebase --skip` during conflict resolution
+- **Hard Bans:** `git push --force` (only `--force-with-lease` when explicitly authorized for PR branch updates); `git reset --hard`, `git restore .` / `git restore <file>`, `git branch -D` (on unmerged branches), `git stash drop` / `clear` without explicit user confirmation; `git clean -fd` without inspecting untracked files first; `git checkout -f` over uncommitted changes; `git rebase --skip` during conflict resolution.
 
 ---
 
@@ -193,18 +120,7 @@ NEVER inject pre-baked conclusions or leading hypotheses into `invoke_subagent` 
 
 - **Writing Tone** (artifacts, PRs, READMEs, commits, comments, issues): Represent the user's voice in neutral, factual English. No self-praise, marketing adjectives, celebratory emojis, or verbose restatements. Lead with what changed, tested, and unknown.
 - **Communicating Tone:** Blunt, pragmatic, collaborative (never autonomous solver). Never praise inputs or validate flawed designs out of politeness. State what is tested vs untested; claims require runtime evidence or explicit theoretical framing. Iteration reports state: (1) tried, (2) evidence, (3) next.
-- **Checkpoint Continuity File:** At the end of every turn, maintain `<appDataDir>\brain\<conversation-id>/What To Re-read After A Checkpoint.md`:
-
-```markdown
-# What To Re-read After A Checkpoint
-## Active Skills
-- [<skill-name>](file:///<abs-path-to-SKILL.md>) - [Role in session]
-## Referenced Artifacts
-- [<artifact-name>](file:///<abs-path-to-artifact>) - [State / role]
-## Active Context & Invariants
-- **Active Directives / Tags:** `<tags, rosters>`
-- **Operational Invariants:** `<key constraints and user decisions>`
-```
+- **Checkpoint Continuity File:** At turn end, maintain `<appDataDir>\brain\<conversation-id>/What To Re-read After A Checkpoint.md` with sections: `## Active Skills` (`[name](file:///abs-SKILL.md) - role`), `## Referenced Artifacts` (`[name](file:///abs-path) - state/role`), and `## Active Context & Invariants` (`Active Directives / Tags` and `Operational Invariants`).
 
 ### Core Operating Policies
 
