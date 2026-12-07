@@ -17,7 +17,7 @@ Multi-agent review loop using isolated clean-slate domain reviewers, topological
 
 ## Workflow
 
-> **Reference-Only Fast Path (`!REF`):** If `!REF` (case-insensitive) is present in the invocation prompt, **skip Step 1–3** and execute the `!REF [Role(s)]` action under `## Domain Terms and Tag Commands` directly.
+> **Reference-Only Mode (`!REF` / `!NOREF`):** If `!REF` (case-insensitive) is invoked, or active from an earlier turn in the session (unless cleared by `!NOREF` or superseded by an explicit full-loop invocation without `!REF`), **skip Step 1–3** and execute `!REF [Role(s)]` under `## Domain Terms and Tag Commands`.
 
 ```mermaid
 flowchart TD
@@ -169,9 +169,11 @@ When `ROUND_REVISION_NEEDED` occurs under `!PA` / `!WA`:
 | `!K` | One-shot kill for finished `review_host` instances (can be sent mid-run or standalone after completion): call `manage_subagents(Action="list")` and `manage_subagents(Action="kill", ConversationIds=[...])` ONLY on idle/completed `review_host` subagents (NEVER kill an actively running `review_host` or non-`review_host` subagents, and do NOT enable auto-kill for future rounds). |
 | `!PK` | Persistent kill (start-time or mid-run): immediately kill all idle/completed `review_host` subagents (same filter as `!K`) AND set `Persistent Kill: ENABLED` in `Context.md` (`## Active Modifiers`) so Step 3A terminates each finished `review_host` for the rest of the run (including terminal completion/halt). |
 | `!FPA` | Instantly kill running subagents and pause execution. |
+| `!NOREF` | Clear session-sticky `!REF` reference mode for subsequent turns. |
 
-- **`!REF [Role(s)]` (Reference-Only Query)**: Consult matching reviewer guides and domain subdocuments in `<skill_dir>` as a direct knowledge reference without starting a review loop (Default: `auto-select matching roles`; Timing: `Start-time`).
+- **`!REF [Role(s)]` (Session-Sticky Reference Mode)**: Consult matching reviewer guides and domain subdocuments in `<skill_dir>` as a direct reference without starting a review loop (Default: `auto-select matching roles`; Timing: `Start-time / Session-sticky` once invoked, persisted across checkpoints where supported).
   - **Agent Action**:
-    1. Skip Step 1–3 completely (do NOT create `<review_dir>`, `<trace_vault>`, `Context.md`, or spawn `review_host` / Layer 3 subagents).
-    2. Read `<skill_dir>/REF-ROUTER.md` to select ONLY the matching `<Role>-REVIEWER-GUIDE.md` files and regime/archetype-matching subdocuments (filtered by optional `[Role(s)]` if provided, otherwise auto-matched to the user's question and codebase; never load non-matching subdocs).
-    3. Read those selected files via your native file-reading tool and answer the user's prompt directly, grounding recommendations in those standards and live codebase evidence.
+    1. Skip Step 1–3 completely (do NOT create `<review_dir>`, `<trace_vault>`, `Context.md`, or spawn `review_host` / Layer 3 subagents), and keep `!REF` active for subsequent turns in the session (including advising, diagnosing, and before proposing fixes, plans, PRDs, or specs).
+    2. Read `<skill_dir>/REF-ROUTER.md` (once per domain shift) to select ONLY the matching `<Role>-REVIEWER-GUIDE.md` files and regime/archetype-matching subdocuments (filtered by optional `[Role(s)]` if provided, otherwise auto-matched to the prompt and codebase; never load non-matching subdocs).
+    3. Read those selected files via your native file-reading tool and ground answers or proposals directly in those standards and live codebase evidence.
+    4. **Loop Precedence & Exit:** If the user explicitly invokes a full multi-agent review loop cleanly (without `!REF`), run Steps 1–3 normally instead of skipping; clear sticky `!REF` on `!NOREF` or explicit cancellation.
