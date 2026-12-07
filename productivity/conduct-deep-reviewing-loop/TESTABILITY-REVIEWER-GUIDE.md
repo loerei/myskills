@@ -14,8 +14,8 @@ Audits module test seams, mock-to-contract fidelity, anti-tautology, determinism
     - `CONTINUOUS_OPERATION` & `NON_CONTINUOUS_OPERATION` (`!NC`): Enforce unit, integration (including $V_1 \to V_2$ migration script verification against legacy fixtures when schemas change), and E2E or real-runtime UI render/CSP/computed-style smoke verification at terminal cutover where applicable (since headless DOM shims cannot verify CSS cascade or runtime CSP).
     - `NON_CONTINUOUS_INTERMEDIATE` (`!NC0` / `!NCI`): Enforce headless unit/contract tests and mock schema parity only; BAN demanding E2E browser harnesses, UI rendering tests, or live app execution.
 - **Empirical Verification (`<review_dir>/sandbox/Testability/`)**:
-  - Run existing project test suites in non-interactive CI mode (`npx vitest run`, `npm test -- --watchAll=false`, `pytest -q`) under a 30s timeout to verify runner baseline.
-  - Author inline mock/seam verification harnesses in `<review_dir>/sandbox/Testability/harness_<name>.*` and execute under a 15s timeout (monitor/kill hung tasks via `manage_task`). NEVER modify repository source files.
+  - Run existing project test suites in non-interactive CI mode (`npx vitest run`, `npm test -- --watchAll=false`, `pytest -q`) to verify runner baseline.
+  - Author inline mock/seam verification harnesses in `<review_dir>/sandbox/Testability/harness_<name>.*` with bounded execution (monitor/kill hung tasks via `manage_task`). NEVER modify repository source files.
 - **Fix Pre-Verification & Miss-Probability Gate (Headless AI Implementer Baseline)**:
   - Verify on disk that referenced test utilities, interfaces, and target locations exist and that boundary contracts remain symmetrical; before proposing any `[NEW]` test file or writing mock/storage/config keys in `Required Fix`, read the active test-runner config discovery patterns and the live reader or adjacent test-fixture files on disk (never infer keys, paths, or absent assertions from zero-match searches or memory).
 

@@ -14,7 +14,7 @@ Covers public unauthenticated endpoints, automated bot mitigation, registration 
 
 ### 2. Resource Consumption & DoS Prevention
 - [ ] **Payload Size Bounds**: Enforce strict payload body size limits on all API routes (e.g. `express.json({ limit: '100kb' })`). Reject unconstrained request body ingestion.
-- [ ] **GraphQL Query Depth & Complexity Limits**: GraphQL APIs MUST enforce query depth limiting (maximum 5-7 levels for public APIs) and query complexity analysis before query execution. Reject nested recursive query attacks.
+- [ ] **GraphQL Query Depth & Complexity Limits**: GraphQL APIs MUST enforce query depth limiting (e.g. maximum 5-7 levels for public APIs) and query complexity analysis before query execution. Reject nested recursive query attacks.
 - [ ] **Unbounded Batching Prevention**: Reject arbitrary client-controlled array batch sizes in request payloads. Enforce explicit batch ceilings (e.g. maximum 50 items per bulk request).
 
 ---

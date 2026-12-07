@@ -7,7 +7,7 @@ Audit criteria for native desktop clients (Tauri, Electron, Native GUI) covering
 - [ ] **Native Crash Reporting**: Is an out-of-process crash handler (Crashpad / Sentry Native) configured for native host crashes?
 - [ ] **Process Boundary Isolation**: Do renderer/child process crashes trigger state recovery in the main process without crashing the application?
 - [ ] **OS-Standard Log Paths**: Are diagnostic log files written exclusively to standard OS application data directories (`%LOCALAPPDATA%`, `~/Library/Application Support/`, `~/.local/share/`)?
-- [ ] **Log File Rotation & Disk Quota**: Is file logging bounded by rolling rotation (max file size $\le$ 10 MB, file count $\le$ 5) and a hard disk quota ($\le$ 50 MB total)?
+- [ ] **Log File Rotation & Disk Quota**: Is file logging bounded by rolling rotation (e.g. max file size $\le$ 10 MB, file count $\le$ 5) and a hard disk quota (e.g. $\le$ 50 MB total)?
 - [ ] **User Privacy & Telemetry Consent**: Is remote telemetry disabled by default until explicit user opt-in is granted (or explicit opt-out provided per regulatory regime)?
 - [ ] **Local Path & Username Sanitization**: Are local usernames and absolute filesystem paths stripped or normalized (`~` or `<USER_DIR>`) from log files and minidumps?
 - [ ] **Offline Buffering & Backoff**: Are offline telemetry events persisted in a local bounded queue and retried with exponential backoff and jitter upon reconnect?

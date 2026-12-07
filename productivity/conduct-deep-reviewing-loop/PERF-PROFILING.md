@@ -28,7 +28,7 @@ Use the lowest-overhead profiler that captures real execution for the target run
 
 ## 3. Sandbox Benchmark Hygiene (`<review_dir>/sandbox/Performance/`)
 
-When authoring empirical benchmarks (`bench_<name>.*`), enforce strict scientific controls under the 15s execution ceiling:
+When authoring empirical benchmarks (`bench_<name>.*`), enforce strict scientific controls with bounded execution:
 
 - **Warmup Phase**: Execute unmeasured warmup iterations first so JIT compilation, regex caching, and allocator pools stabilize before recording samples.
 - **Scale & Input Fidelity**: Test realistic sizes ($N = 10^4 \dots 10^5$, production payload shapes, pathological regex/edge inputs); state input dimensions explicitly alongside results.

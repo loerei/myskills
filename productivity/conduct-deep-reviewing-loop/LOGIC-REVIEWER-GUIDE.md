@@ -12,7 +12,7 @@ Audits operational workflows, state machines, async concurrency, temporal/string
   - Read all DAs in `## Cross-Referenced DAs & Dependency Lineage` in `Context.md` to verify state transitions, locks, and data flows integrate cleanly with `Upstream` DAs.
   - Differentiate permissive external ingress decoding (Postel's Law, preserving active regression test compatibility) from strict canonical egress and fail-fast internal domain logic.
 - **Empirical Verification (`<review_dir>/sandbox/Logic/`)**:
-  - Author self-contained simulation scripts in `<review_dir>/sandbox/Logic/simulate_<name>.*` stepping through state transitions, async interleavings, or boundary inputs under a 15s timeout (emitting stdout progress markers; monitor/kill hung tasks via `manage_task`). NEVER modify repository source files.
+  - Author self-contained simulation scripts in `<review_dir>/sandbox/Logic/simulate_<name>.*` stepping through state transitions, async interleavings, or boundary inputs (emit stdout progress markers; monitor/kill hung tasks via `manage_task`). NEVER modify repository source files.
 - **Fix Pre-Verification & Miss-Probability Gate (Headless AI Implementer Baseline)**:
   - Verify on disk that referenced methods, types, and target locations exist and that internal boundary endpoints + `Verification Plan` assertions are updated symmetrically.
 
