@@ -9,7 +9,7 @@ Watch an open Pull Request until checks and reviews settle, remediate failures o
 
 ## Workflow
 
-1. **Inspect & Wait**: Check PR CI checks, quality gates, and review threads. While any check or automated reviewer is still pending, wait with an asynchronous timer (NEVER poll with shell `sleep`).
+1. **Inspect & Wait**: Check PR CI checks, quality gates, and review threads. While CI checks are pending, run a time-capped background watch command (e.g. `gh pr checks <id> --watch --interval 15` with a hard timeout cap), then re-inspect checks and reviews once it exits. If the watch cap expires or a late-registering automated reviewer is still pending without an active check, wait with an asynchronous timer (NEVER poll with shell `sleep`).
 2. **Triage & Remediate**:
 
 | Condition | Action |
