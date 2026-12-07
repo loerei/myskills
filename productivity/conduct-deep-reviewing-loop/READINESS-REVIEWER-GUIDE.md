@@ -20,7 +20,7 @@ Audits whether the existing codebase, build system, dependencies, and runtime en
 
 - **Empirical Verification (`<review_dir>/sandbox/Readiness/`)**:
   - Run non-mutating baseline checks (`tsc --noEmit`, `npm ls`, `pip check`) under a 30s timeout. NEVER run mutating package installs (`npm install`, `pip install`) or edit source/lockfiles.
-  - Author inline import/symbol probes in `<review_dir>/sandbox/Readiness/check_readiness_<name>.*` and execute under a 15s timeout (emitting stdout progress markers; monitor/kill hung background tasks via `manage_task`).
+  - Author inline ground-truth probes (e.g. path, import/symbol, package/config) in `<review_dir>/sandbox/Readiness/check_readiness_<name>.*` and execute under a 15s timeout (emitting stdout progress markers; monitor/kill hung background tasks via `manage_task`).
 - **Miss-Probability Gate (Headless AI Implementer Baseline)**:
   Assume the implementer is an AI coding agent that (a) writes production code and tests directly from ticket text in headless CI with no human operating the app, and (b) writes ONLY the tests its ticket's Acceptance Criteria explicitly call for (never unprompted exploratory or adversarial tests). `"A human tester would notice this in the browser/console"` is NEVER valid grounds to downgrade a defect to Suggestion.
   For in-scope defects (excluding optional non-blocking suggestions), classify as **Suggestion Only** if and only if both conditions hold:
