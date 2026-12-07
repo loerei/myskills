@@ -37,6 +37,7 @@ Every turn starts in **Tier 2**. Override tags (`T1`, `T2`, `T3`, `SQ`, case-ins
 
 - Check available skill descriptions on every task; when a skill matches, read its `SKILL.md` (and any skill referenced inside it) via `read_file` before planning or coding.
 - Discover additional skills with `agents list [-c <category>]`. Invoke `agents` directly (`agents --help`, `agents list`, `agents read`, `agents distribute`), never prefix `node`.
+- **Reference Checklists:** Before architectural advising, diagnosing root causes, or proposing fixes, plans, PRDs, or specs, if `conduct-deep-reviewing-loop` (`REF-ROUTER.md`) is installed, read `REF-ROUTER.md` once per domain shift and read ONLY matching `<Role>-REVIEWER-GUIDE.md` and domain subdocuments (skip on trivial chores, git/ops, or standalone prose edits).
 
 ---
 
