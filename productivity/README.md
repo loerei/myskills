@@ -18,6 +18,7 @@ Reachable primarily on-demand or via explicit user slash commands / prompt trigg
 - **[ponytail-gain](./ponytail-gain/SKILL.md)** — Show ponytail's measured impact as a compact scoreboard.
 - **[ponytail-help](./ponytail-help/SKILL.md)** — Quick-reference card for all ponytail modes, skills, and commands.
 - **[ponytail-review](./ponytail-review/SKILL.md)** — Perform multi-aspect ponytail review of skill structures.
+- **[prompt-override-architecture](./prompt-override-architecture/SKILL.md)** — Diagnose system prompt adherence failures and apply targeted runtime overrides without imperative bloat.
 - **[prune-branches](./prune-branches/SKILL.md)** — Audit, deep-review, and prune stale or merged Git branches locally and on remotes.
 - **[request-refactor-plan](./request-refactor-plan/SKILL.md)** — Create a detailed refactor plan with tiny commits via user interview, then file it as a GitHub issue.
 - **[review-upstream](./review-upstream/SKILL.md)** — Sync and review custom skill updates from upstream repositories.
@@ -42,7 +43,6 @@ Model- or user-reachable (equipped with rich trigger phrasing so agents can auto
 - **[manage-custom-skills](./manage-custom-skills/SKILL.md)** — Create, update, and distribute custom agent skills from the central repository to project workspaces.
 - **[manage-global-policies](./manage-global-policies/SKILL.md)** — Create, update, or edit global policy rules for AI agents across multi-IDE platforms.
 - **[pr](./pr/SKILL.md)** — Open, draft (`!DRF`), format, and sync GitHub Pull Requests according to repository guidelines.
-- **[prompt-override-architecture](./prompt-override-architecture/SKILL.md)** — Design and debug system instruction overrides in AI-facing policy documents using the 3-Layer Override Pattern.
 - **[qa](./qa/SKILL.md)** — Interactive QA session where user reports bugs conversationally, and the agent files GitHub issues.
 - **[review](./review/SKILL.md)** — Perform comprehensive code reviews, plan checks, and quality audits.
 - **[scaffold-exercises](./scaffold-exercises/SKILL.md)** — Create exercise directory structures with sections, problems, solutions, and explainers that pass linting.
