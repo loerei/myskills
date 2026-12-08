@@ -1,6 +1,6 @@
 ---
 name: todo
-description: Use when tracking cross-session tasks, deferred ideas, or resuming work across repositories.
+description: Use when tracking cross-session tasks, deferred ideas, or resuming or overtaking work across repositories.
 ---
 
 # Todo
@@ -17,17 +17,33 @@ Resolve `TODO_DIR` in order:
 - NEVER place `TODO_DIR` inside a public or git-tracked repository directory unless gitignored.
 - Target `<TODO_DIR>/<repo-slug>.md` (`basename(<repo-root>)` lowercased with non-alphanumerics collapsed to `-`, or `general.md` outside a repository). Create it from the template below if missing; otherwise read and update in-place.
 
-## 2. Read-on-Resume & Checkpoint Continuity
+## 2. Resume, Auto-Maintenance & Continuity
 
-- On session start in a repository or direct `/todo` invocation, read `<TODO_DIR>/<repo-slug>.md` first and briefly summarize open `WIP`, `To-do`, and `For Consideration` entries before taking action.
-- List `<TODO_DIR>/<repo-slug>.md` and active `#N` IDs in `What To Re-read After A Checkpoint.md` under `## Referenced Artifacts` so context survives compaction.
+- On session start in a repository or `/todo` invocation, read `<TODO_DIR>/<repo-slug>.md` and briefly summarize open `WIP`, `To-do`, and `For Consideration` entries before taking action.
+- **Sticky activation:** Once this session creates, claims (`WIP`), or overtakes an entry `#N`, automatically update that `#N` entry in-place at meaningful milestones for the rest of the session and across checkpoints without asking per write. Reading or discussing the board without creating, claiming, or overtaking stays read-only unless explicitly asked to log.
+- Register `<TODO_DIR>/<repo-slug>.md`, active `#N` IDs, and active `todo` skill status in `What To Re-read After A Checkpoint.md` under `## Referenced Artifacts` and `## Active Skills` so sticky maintenance survives compaction.
 
-## 3. Update & Progress Rules
+## 3. Update, Ownership & Overtake Rules
 
 - Assign monotonically increasing `#N` IDs per repository file (`#1`, `#2`, ...; never reuse IDs).
-- Move an entry under the matching status section (`## WIP`, `## To-do`, `## For Consideration`, `## Done`) and update its GFM checkbox (`- [/]` for `WIP`, `- [ ]` for `To-do` and `For Consideration`, `- [x]` for `Done`) whenever status changes; refresh `Updated: YYYY-MM-DD HH:mm`.
-- Include `Session` as `[<Session Title>](conversation://<conversation-id>)` alongside `<short-id>` (add subsequent sessions that touch the entry) and link relevant PRs, artifacts, files, or concise code notes in `Details`.
-- Keep `Progress` sub-bullets unmarked (`- YYYY-MM-DD HH:mm: <note>`, no checkboxes) and append **only at meaningful milestones** (status transition, confirmed root cause or decision, PR/commit/artifact created, blocker hit, or pause/handoff). NEVER log routine reads or intermediate tool chatter.
+- Re-read `<TODO_DIR>/<repo-slug>.md` immediately before writing and patch ONLY the target `#N` entry block (never bulk-rewrite untouched entries). When updating or overtaking a legacy entry with a flat `**Session:**` line, convert ONLY that entry's `**Session:**` field to the nested bullet list.
+- Move `#N` under the matching status section (`## WIP`, `## To-do`, `## For Consideration`, `## Done`), update its GFM checkbox (`- [/]` for `WIP`, `- [ ]` for `To-do` and `For Consideration`, `- [x]` for `Done`), and refresh `Updated: YYYY-MM-DD HH:mm` on status change.
+- Maintain `**Session:**` as a nested list (`+2` spaces under `- **Session:**`) of unique ``[<Session Title>](conversation://<conversation-id>) (`<short-id>`)`` bullets with an **exact single-owner invariant** (one `**(Owner)**` tag per entry across all statuses):
+
+| Event | `**Session:**` & Board Behavior |
+| :--- | :--- |
+| Create entry (any status) | Add current session sub-bullet with `**(Owner)**`. |
+| Contribute note, link, or review (no `Overtake`) | Append current session sub-bullet without `**(Owner)**` (if absent); leave existing `**(Owner)**` unchanged. |
+| `Overtake #<N>` | Keep all prior session bullets as history, strip `**(Owner)**` from the prior owner, and add `**(Owner)**` to your session bullet (in-place if listed, else appended). |
+
+- Keep `Progress` sub-bullets unmarked (`- YYYY-MM-DD HH:mm: <note>`, no checkboxes) and append **only at meaningful milestones** (creation/claim, status transition, `Overtake`, confirmed root cause or decision, PR/commit/artifact created, blocker hit, or pause/handoff). NEVER log routine reads or intermediate tool chatter. Link PRs, artifacts, files, or concise code notes in `Details`.
+
+### Overtake Protocol (`Overtake #<N>`)
+
+1. **Resolve & inspect before writing:** Identify `#N` (ask if missing or ambiguous). Inspect the current `**(Owner)**` session (or last listed session on legacy entries) via available session-history tools or logs, linked PRs/artifacts, and workspace VCS state (`git status`, branches, worktrees). State gaps if history is unavailable instead of guessing.
+2. **Conflict gate:** If uncommitted workspace edits, an unmerged branch/worktree for `#N`, or signs of an active prior session are detected, STOP and report the discovered state to the user before modifying `**Session:**` on the board or editing repository files.
+3. **Preserve status unless instructed:** Transfer `**(Owner)**` inside `#N`'s current section (ask before reopening `## Done`; move to `## WIP` only when implementation starts or requested).
+4. **Record & resume:** Refresh `Updated`, append `- YYYY-MM-DD HH:mm: Overtaken from <prev-short-id> by <new-short-id>; <verified baseline / remaining scope>.` under `**Progress:**`, register `<TODO_DIR>/<repo-slug>.md` and `#N` in `What To Re-read After A Checkpoint.md`, and summarize inherited state.
 
 ## 4. File Template (`<TODO_DIR>/<repo-slug>.md`)
 
@@ -37,7 +53,9 @@ Resolve `TODO_DIR` in order:
 ## WIP
 
 - [/] **#1 <Entry Title>**
-  - **Session:** [<Session Title>](conversation://<conversation-id>) (`<short-id>`)
+  - **Session:**
+    - [<Prior Session Title>](conversation://<conversation-id>) (`<short-id>`)
+    - [<Current Session Title>](conversation://<conversation-id>) (`<short-id>`) **(Owner)**
   - **Created:** YYYY-MM-DD HH:mm | **Updated:** YYYY-MM-DD HH:mm
   - **Details:** <Scope, decision context, PR/artifact/file links, or code notes>
   - **Progress:**
