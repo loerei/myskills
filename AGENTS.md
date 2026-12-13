@@ -11,8 +11,8 @@
 ## Phase 0: Startup & Context Recovery
 
 - **Workspace Override:** Read repo-root `AGENTS.md` first if not already in context; repo rules override global rules on conflict.
-- **Context Recovery Protocol:** After context truncation or turn resumption, BEFORE any code action:
-  1. Read `What To Re-read After A Checkpoint.md` (in `<appDataDir>\brain\<conversation-id>/` or `.scratch/`), plus its listed active `SKILL.md` files and artifacts; restore listed directives, tags, and invariants.
+- **Context Recovery Protocol:** After context truncation or turn resumption, BEFORE any action:
+  1. Read `What To Re-read After A Checkpoint.md` (in `<appDataDir>\brain\<conversation-id>/` or `.scratch/`), plus ALL listed active `SKILL.md` files and artifacts; restore listed directives, tags, and invariants. NEVER skip this step even for seemingly simple resume actions or summary-driven jump rules: compaction summaries are lossy on skill branching, tool boundaries, and invariants, so acting from summary alone causes protocol errors.
   2. Query recent dialogue via `chronicle:query_transcript` (`sessionId`, `lastTurns: 3`, `detailLevel: { dialogue: "full", executions: "compact" }`; query further back if needed; fallback: last 15 lines of `transcript.jsonl`).
   3. If resuming active code or git work: read active `implementation_plan.md` (or ticket/PRD state) and inspect `git status` + `git diff`.
   4. Resume execution immediately without requesting redundant confirmation.
