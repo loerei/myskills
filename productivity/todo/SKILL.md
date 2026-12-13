@@ -25,7 +25,7 @@ Resolve `TODO_DIR` in order:
 
 ## 3. Update, Ownership & Overtake Rules
 
-- Assign monotonically increasing `#N` IDs per repository file (`#1`, `#2`, ...; never reuse IDs).
+- Assign monotonically increasing #N IDs per repository file (#1, #2, ...; never reuse IDs). Read `Highest Entry: #<N>` at the top of `<repo-slug>.md` to determine the next ID (`N+1`), and update `Highest Entry: #<N+1>` atomically in the same patch when adding a new entry. If `Highest Entry:` is missing in an existing file, scan for the current max `#N` once and backfill the header.
 - Re-read `<TODO_DIR>/<repo-slug>.md` immediately before writing and patch ONLY the target `#N` entry block (never bulk-rewrite untouched entries). When updating or overtaking a legacy entry with a flat `**Session:**` line, convert ONLY that entry's `**Session:**` field to the nested bullet list.
 - Move `#N` under the matching status section (`## WIP`, `## To-do`, `## For Consideration`, `## Done`), update its GFM checkbox (`- [/]` for `WIP`, `- [ ]` for `To-do` and `For Consideration`, `- [x]` for `Done`), and refresh `Updated: YYYY-MM-DD HH:mm` on status change.
 - Maintain `**Session:**` as a nested list (`+2` spaces under `- **Session:**`) of unique ``[<Session Title>](conversation://<conversation-id>) (`<short-id>`)`` bullets with an **exact single-owner invariant** (one `**(Owner)**` tag per entry across all statuses):
@@ -49,6 +49,7 @@ Resolve `TODO_DIR` in order:
 
 ```markdown
 # Todo: <Repo Name>
+Highest Entry: #0
 
 ## WIP
 
