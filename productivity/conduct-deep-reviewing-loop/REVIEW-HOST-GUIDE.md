@@ -237,8 +237,8 @@ When a tier batch (`<FailingTier>`) resolves with 1+ accepted blocking defects (
 
 ### Step 6: Snapshot Delta Backfill & Full Sweep Clearance Gate
 - When all active roles in the current pass clear with zero blocking defects:
-  - **Snapshot Delta Backfill**: If un-evaluated active roles exist on snapshot $S_N$ (skipped upstream roles or `UNTOUCHED` roles from `host/State.md`), summon ONLY those skipped roles in topological DAG sequence on snapshot $S_N$ (if any backfilled tier returns blocking defects or impasses, that backfilled tier becomes `<FailingTier>` and executes Steps 4–5).
-  - **Full Sweep Clearance Check**: Once 100% of active roles in the frozen roster have audited and passed snapshot $S_N$ with zero blocking defects:
+  - **Snapshot Delta Backfill**: *(Skipped when `Context.md` sets `Snapshot Delta Backfill: DISABLED` via `!NBF`, advancing directly to Full Sweep Clearance Check.)* If un-evaluated active roles exist on snapshot $S_N$ (skipped upstream roles or `UNTOUCHED` roles from `host/State.md`), summon ONLY those skipped roles in topological DAG sequence on snapshot $S_N$ (if any backfilled tier returns blocking defects or impasses, that backfilled tier becomes `<FailingTier>` and executes Steps 4–5).
+  - **Full Sweep Clearance Check**: Once 100% of active roles in the frozen roster have audited and passed snapshot $S_N$ with zero blocking defects (or all targeted roles in the current pass have cleared when `Snapshot Delta Backfill: DISABLED` via `!NBF`):
     - Increment `PassCount += 1`.
     - Set `Gate Verdict: FINAL_PASS` if `PassCount >= SP`, else `Gate Verdict: ROUND_PASS`, and transition to Step 7.
 
