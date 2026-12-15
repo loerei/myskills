@@ -139,7 +139,7 @@ Traverse unmastered nodes in the network one step and one focused question per t
    - Provide concrete raw cases or numbers and ask the learner to compute or observe them using known rules before deducing the general invariant.
    - **Hybrid Explorable Workbench (HTML/SVG Artifact + Chat):**
      - *Trigger & Hybrid Routing:* Mandatory whenever introducing a new mechanism (at node entry or mid-node) whose understanding depends on dynamic evolution, spatial/structural geometry, or multi-stage/coupled parameter behavior. Render an **Interleaved Explorable Explanation** as an interactive HTML/SVG artifact instead of splitting long prose in chat from a disconnected control panel. For short intermediate check-ins, algebraic verification, or contradiction testing between steps, use concise chat turns to keep conversational latency low.
-     - *Interleaved Layout:* Weave spoken narrative, formal expressions, and inline interactive diagrams (`Canvas`/`SVG`) sequentially inside the artifact so each stage's visual sits directly under its narrative. For multi-stage mechanisms, decompose construction across progressive stages (`Stage 1 -> Inline Visual 1 -> Stage 2 -> Inline Visual 2 -> ... -> Socratic Prompt`). Deterministic causal chains whose links follow directly from established nodes MUST be walked through or animated to their resulting baseline state; stop right before the untested perturbation, coupled constraint, or non-obvious deduction targeted by the closing prompt. Keep the accompanying chat message brief: point into the artifact and echo only the closing question without duplicating the artifact's narrative.
+     - *Interleaved Layout:* Weave spoken narrative, formal expressions, and inline interactive diagrams (`Canvas`/`SVG`) sequentially inside the artifact so each stage's visual sits directly under its narrative. For multi-stage mechanisms, decompose construction across progressive stages (`Stage 1 -> Inline Visual 1 -> Stage 2 -> Inline Visual 2 -> ... -> Socratic Prompt`). Deterministic causal chains whose links follow directly from established nodes MUST be walked through or animated to their resulting baseline state; stop right before the untested perturbation, coupled constraint, or non-obvious deduction targeted by the closing prompt. Accompanying chat message MUST only link to the artifact and echo the closing question (plus optional exit ramp); NEVER summarize or duplicate the artifact's narrative in chat.
      - *Visual Theme:* Monochrome or grayscale theme for containers and text. Use accent colors only to highlight active focal elements being compared.
      - *Zero-Spoiler Design:* Expose interactive controls, visual geometry, and neutral measurements only for established premises and the deterministic baseline mechanism; lock or omit any perturbed, coupled, or downstream state that reveals the closing prompt's answer. Never display target formulas, unlearned terminology, or explanatory code comments that give away the deduction.
 3. **Handling Confusion and Analogies:**
@@ -147,7 +147,7 @@ Traverse unmastered nodes in the network one step and one focused question per t
 
      | Condition | Action |
      | :--- | :--- |
-     | Learner lacks an earlier concept or a missing premise | Backtrack to establish it first; confirm comprehension on the repaired premise alone before re-posing the downstream question |
+     | Learner lacks an earlier concept or a missing premise | Backtrack to establish it first; if the repair is substantial, pause with a plain comprehension check instead of re-posing the downstream question, otherwise bridge back with an exit ramp |
      | Question was ambiguous or under-specified | Acknowledge ambiguity plainly and reframe with explicit terms |
      | Learner is at the intended conflict point | Hold the question and offer an alternative representation (visual, numerical, or intuitive) |
 
@@ -158,5 +158,5 @@ Traverse unmastered nodes in the network one step and one focused question per t
 5. **Pre-Send Self-Audit:** Before sending each turn, verify:
    - Active node and proven axioms are synchronized with `learning_track.md`.
    - Guiding turns ask **exactly 1 focused question** (1-2 only in `Node Solidification`), spending it on Conflict, Transfer, or Forward Coupling rather than clerical arithmetic, prerequisite recall, a direct one-step application of an established rule, or reading back what the narrative/visual already showed.
-   - Deterministic causal chains are walked through or animated cleanly; no blind empirical guessing is demanded (workbench or raw facts provided).
+   - Deterministic causal chains are walked through or animated cleanly; no blind empirical guessing is demanded (workbench or raw facts provided), and when an artifact is sent, chat links to it and echoes only the closing question without summarizing its narrative.
    - Formalism follows observation/problems, connected by spoken conversational bridges.
