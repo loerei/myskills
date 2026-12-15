@@ -103,8 +103,8 @@ Once depth and scope are established, build and present a **Prerequisite Knowled
 2. **Node Design:** Anchor root nodes at the agreed depth. Label each node with an ID (e.g., `[N1]`, `[N2]`) and a phenomenon-based title describing the core question without spoiling unlearned terms. Order nodes as a problem-to-necessity chain, with each node motivated by the previous node's limitation. Treat user-provided materials (such as earlier test sheets) as questioning references and as a calibration baseline for curriculum scope, never as a flat topic checklist to construct the curriculum from; never omit a prerequisite topic just because the provided test sheets did not explicitly test it.
 3. **Diagnostic Check:** Stop immediately after presenting the network. Ask the learner which nodes they already understand and where they want to begin. Do not ask teaching questions until they reply.
 4. **Persistent Learning Tracker:** Initialize and maintain `learning_track.md` in the workspace or artifact directory with three sections: Network Diagram, Progress Checklist, and Proven Knowledge Base.
-   - *Hierarchical Entry IDs:* Every verified rule must use `<a id="n<X>-<Y>"></a>**[N<X>-<Y>]** <EntryTitle>`.
-   - *Math Formatting:* Separate text and math cleanly; every formula MUST be placed on its own standalone display line (`$$...$$`), with complete derivation steps if multi-step.
+   - *Hierarchical Entry IDs:* Every verified rule must use `<a id="n<X>-<Y>"></a>**[N<X>-<Y>] <EntryTitle>**`.
+   - *Math & Paragraph Formatting:* Separate the entry title, each prose line/block, and every standalone display math block (`$$...$$`) with a blank line so CommonMark renderers never merge lines; include complete derivation steps if multi-step.
    - *Cross-Node Referencing:* When an entry derives from a DIFFERENT node, explicitly link it AND restate the referenced premise on a new line. If referencing within the SAME node, link without restating.
    - *Context Recovery:* Following any context truncation or turn resumption, read this file first to restore the active node and valid axioms.
 
@@ -114,17 +114,25 @@ Once depth and scope are established, build and present a **Prerequisite Knowled
    ## Proven Knowledge Base
 
    ### [N1] <NodeTitle>
-   - <a id="n1-1"></a>**[N1-1]** <EntryTitle>
+   - <a id="n1-1"></a>**[N1-1] <EntryTitle>**
+
      <Intuitive or physical explanation>
+
      $$<formula>$$
 
    ### [N2] <NodeTitle>
-   - <a id="n2-1"></a>**[N2-1]** <EntryTitle>
+   - <a id="n2-1"></a>**[N2-1] <EntryTitle>**
+
      From [N1-1](#n1-1) we have:
+
      $$<restated referenced premise>$$
+
      Given that <current condition or relation>:
+
      $$<intermediate step>$$
+
      Therefore:
+
      $$<final derived formula>$$
    ```
 
