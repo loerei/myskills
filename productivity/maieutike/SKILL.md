@@ -147,6 +147,7 @@ Traverse unmastered nodes in the network one step and one focused question per t
 
      | Condition | Action |
      | :--- | :--- |
+     | Confusion is unspecified (e.g., "I don't understand") and the break point is unknown | Do NOT guess, re-explain blindly, or ask an open "what don't you understand?"; localize the break point first with 2-3 concrete candidate sticking points from the current step or a minimal probe on its earliest link |
      | Learner lacks an earlier concept or a missing premise | Backtrack to establish it first; if the repair is substantial, pause with a plain comprehension check instead of re-posing the downstream question, otherwise bridge back with an exit ramp |
      | Question was ambiguous or under-specified | Acknowledge ambiguity plainly and reframe with explicit terms |
      | Learner is at the intended conflict point | Hold the question and offer an alternative representation (visual, numerical, or intuitive) |
