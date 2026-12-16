@@ -168,11 +168,16 @@ Host executes Layer 3 reviewers in dependency order across the active selected r
      - `ProbeCount[role] == 0`: send Probe 1 (`"Status probe: Detected idle state. If you have a running background script, check its status via manage_task. Once your audit is finished, write your report to <review_dir>/reports/<Role>.md and notify Host."`), set `ProbeCount[role] = 1`.
      - `ProbeCount[role] == 1`: send Probe 2 (`"Status probe (confirm active status immediately via send_message): Detected idle state. Once your audit is finished, write your report to <review_dir>/reports/<Role>.md and notify Host."`), set `ProbeCount[role] = 2`.
      - `ProbeCount[role] >= 2` and idle with no confirmation: conclude reviewer is unrecoverable, reset `ProbeCount[role] = 0`, purge `<review_dir>/sandbox/<Role>/`, and respawn that reviewer via `invoke_subagent`.
-- **Quota Interruption & Mid-Flight Resume**:
-  > **Invariant Instruction**: Upon receiving resuming command: Check your progress by checking subagents, reports and host files and resume if unfinished, conclude and report if finished. DO NOT create a new round.
-  1. Inspect subagents via `manage_subagents(Action="list")`.
-  2. For any role in `PendingTierRoles` without a report on disk: if its conversation ID exists, send a resume message via `send_message` (`"System resumed from interruption. Please continue your audit and write your report to <review_dir>/reports/<Role>.md, then notify Host via send_message."`) without re-invoking. Only if missing from `manage_subagents(Action="list")` or exceeding Probe 2 may Host respawn via `invoke_subagent`.
-  3. Re-arm 600s timer and end turn.
+- **Quota Exhaustion & Mid-Flight Resume**:
+  - **On Quota / Credit Exhaustion** (any subagent fails with rate-limit/quota/credit errors, e.g. HTTP `429`, `RESOURCE_EXHAUSTED`, low balance):
+    1. `MUST NOT` retry or resume failed subagents in a loop, `MUST NOT` kill stopped subagents (stopped subagents retain recoverable context, whereas `kill` destroys them permanently), and `MUST NOT` call `send_message` to Layer 1.
+    2. Inspect `manage_subagents(Action="list")`. If any Layer 3 subagent is still `running`, end the turn without reporting so remaining subagents finish or stop naturally.
+    3. Once zero Layer 3 subagents are `running`, do NOT write `State.md` or `Analyzation.md`; end the turn directly with the single line: `QUOTA_PAUSED: All Layer 3 reviewers stopped/idle; awaiting resume.` (the harness delivers idle-turn output to Layer 1 automatically).
+  - **On Mid-Flight Resume**:
+    > **Invariant Instruction**: Upon receiving resuming command: Check your progress by checking subagents, reports and host files and resume if unfinished, conclude and report if finished. DO NOT create a new round.
+    1. Inspect subagents via `manage_subagents(Action="list")`.
+    2. For any pending role without a report on disk: if its conversation ID exists and is not killed, send a resume message via `send_message` (`"System resumed from interruption. Please continue your audit and write your report to <review_dir>/reports/<Role>.md, then notify Host via send_message."`) without killing or re-invoking. Only if missing from `manage_subagents(Action="list")`, confirmed killed, or exceeding Probe 2 may Host respawn via `invoke_subagent`.
+    3. Re-arm 600s timer and end turn.
 
 ### Step 4: Tier Batch Gate, Intra-Tier Conflict Resolution & Reviewer Negotiation
 Evaluate Layer 3 reports strictly per **tier batch** after `PendingTierRoles` is empty (`Wave = 1`):
