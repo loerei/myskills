@@ -25,7 +25,7 @@ Audits target-audience interaction flows, physical focus retention, layout stabi
 
    | Priority | Source | Rule |
    | :--- | :--- | :--- |
-   | **1** | **User / PRD Directive** | Explicit requirements and `INTENTIONALLY_CHANGED` deltas in `Context.md` / DA. |
+   | **1** | **User Goal & Explicit User Directives** | Explicit user requirements and `INTENTIONALLY_CHANGED` deltas in `Context.md` / DA (draft mechanism workarounds remain challengeable within `Ownership Ceiling`). |
    | **2** | **Existing Product Patterns & `initial intended UXUI`** | Authoritative on existing apps (visible controls, empty-state visibility, icon styles, CSS selectors, z-index stacking order). Implementation layers (DOM to VDOM, file moves, state stores) may change per plan; bug/tech-debt fixes on preserved elements are valid ONLY when converging closer to `initial intended UXUI`, never drifting from it. |
    | **3** | **Guide Defaults** | Apply ONLY on true `GREENFIELD` products or where neither (1) nor (2) establishes a pattern (emoji-to-SVG swaps, `CLS = 0` disabled placeholders, icon-button text labels, `--zIndex-*` rewrites, accordion transitions for empty dynamic slots, slim top progress lines / inline spinners on `<200ms` loads, one-click soft-delete with ephemeral Toast Undo). Report unrequested style modernizations as non-blocking Suggestions only. |
 

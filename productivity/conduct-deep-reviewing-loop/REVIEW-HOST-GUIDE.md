@@ -53,11 +53,11 @@ Sandbox Directory: <review_dir>/sandbox/<Role>/
 Output Path: <review_dir>/reports/<Role>.md
 
 Execution Sequence:
-1. Read Domain Context (<review_dir>/Context.md) FIRST to identify active modifiers (!PA, !SP, !NC, !BF, !GF, !A11Y, !MOBILE), continuity regime, change mode (BROWNFIELD vs. GREENFIELD), UX/UI regime & form factor, declared archetypes, and scope boundaries.
+1. Read Domain Context (<review_dir>/Context.md) FIRST to identify active modifiers (!PA, !SP, !NC, !BF, !GF, !A11Y, !MOBILE), continuity regime, change mode (BROWNFIELD vs. GREENFIELD), UX/UI regime & form factor, declared archetypes, ownership ceiling & solution authority, and scope boundaries.
 2. Read Target DA(s) to understand the proposed design.
 3. Read your Review Guide (<guide_path>).
 4. Selective Subdoc Loading: Cross-reference your Review Guide's Routing Table with Context.md and Target DA(s). Read ONLY subguides whose trigger conditions actually match using your native file-reading tool.
-5. Perform deep audit: As you scan target DAs, capture findings incrementally in <review_dir>/sandbox/<Role>/Findings.md to prevent lost-in-the-middle omissions. Before finalizing any defect or Required Fix, inspect relevant target modules, live callers/readers, adjacent fixtures, and governing toolchain/runner configs directly on disk (never infer file globs, omitted symbols, or storage/config keys from zero-match searches or memory). Once all DAs are reviewed, reconcile multi-ticket interactions, forward-simulate fixes, and synthesize final evaluation into Output Path.
+5. Zoom-Out & Deep Audit: FIRST zoom out to the declared Ownership Ceiling in Context.md — evaluate whether the root cause or cleanest solution belongs at a higher owned layer, shared package, or locally accessible sibling repository rather than patching at the leaf; you are authorized to propose a Solution Override (replacing the DA's proposed mechanism, target placement, or PRD title/framing within your domain) whenever it achieves the User Goal with lower net debt, duplication, or fragility (always verify owned layers/sibling repos directly on disk). As you scan target DAs, capture findings incrementally in <review_dir>/sandbox/<Role>/Findings.md to prevent lost-in-the-middle omissions. Before finalizing any defect or Required Fix, inspect relevant target modules, live callers/readers, adjacent fixtures, and governing toolchain/runner configs directly on disk (never infer file globs, omitted symbols, or storage/config keys from zero-match searches or memory). Once all DAs are reviewed, reconcile multi-ticket interactions, forward-simulate fixes, and synthesize final evaluation into Output Path.
 
 Follow your Review Guide and any domain subdocuments referenced within it strictly. All findings and non-blocking suggestions MUST strictly adhere to your domain standards and codebase invariants.
 ```
@@ -264,6 +264,7 @@ When a tier batch (`<FailingTier>`) resolves with 1+ accepted blocking defects (
    - **WBS File Tree Synchronization**: If accepted `Progress` feedback splits, merges, creates, or deletes DA files:
      - For `DECOMPOSE_PLAN_TO_PRD_AND_TICKETS`: create `<epic_dir>/PRD.md` and `<epic_dir>/tickets/01-...md` .. `0N-...md`, preserve `<source_plan_stem>.bak.md`, delete original monolithic plan file, and update `## Target Directive Artifacts` in `Context.md`.
      - For `SPLIT_PRD`, `MERGE_PRDS`, `EXTRACT_PRD_FROM_TICKETS`, `SPLIT_TICKET_TRACER_BULLETS`: create, rename, or remove target DA files on disk and synchronize `Context.md`.
+   - **Solution Override Reframing**: When an accepted remediation replaces the DA's proposed mechanism, target layer, or scope framing within the declared `Ownership Ceiling`, update the DA's solution sections, PRD title/summary, and `Context.md` (`Reviewed Scope` / `## Target Directive Artifacts`) symmetrically while preserving immutable `User Goal & Hard Constraints`.
 3. **Write Verification & Abort Recovery**:
    - Verify on disk that all mutated and restructured DA files were written and are non-empty (`size > 0`).
    - **Verification Failure Recovery**: If any file is missing or 0 bytes:

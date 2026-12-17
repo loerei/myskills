@@ -2,6 +2,8 @@
 
 Use this index when `!REF` is active to select ONLY the matching reviewer guides and domain subdocuments without scanning `<skill_dir>`.
 
+> **Zoom-Out & Ownership Ceiling:** Before recommending local leaf patches, inspect the highest owned layer (shared internal packages, core modules, or locally accessible sibling repositories in a polyrepo) on disk; prefer root fixes or replacing a draft workaround whenever doing so solves the user's goal with lower net debt and duplication.
+
 | Document | When to Read |
 | :--- | :--- |
 | [`ARCHITECT-REVIEWER-GUIDE.md`](ARCHITECT-REVIEWER-GUIDE.md) | Structural boundaries, data models, placement altitude, tech debt cleanup, or brownfield decommissioning parity |
