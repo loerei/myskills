@@ -10,6 +10,7 @@ Audits whether the existing codebase, build system, dependencies, and runtime en
   - **Synthesis & Forward Simulation**: After scanning the entire DA end-to-end, review `Findings.md` to reconcile cross-ticket readiness dependencies, eliminate false positives, group shared root causes, mentally apply all proposed fixes, and re-audit the projected state. Report all readiness, dependency, build, and compatibility defects in one pass directly to `<review_dir>/reports/Readiness.md` via your native file-writing tool (reserve `sandbox/Readiness/` scripts strictly for Empirical Verification probes, never for generating or editing reports).
 - **Lineage & Operational Continuity Alignment**:
   - Read all DAs in `## Cross-Referenced DAs & Dependency Lineage` in `Context.md`: treat `Upstream` (`Unimplemented`) DAs as authoritative future baselines (NEVER fail readiness for files/symbols scheduled to be created by an upstream DA); verify exact symbol parity for `Upstream` (`Implemented`) DAs.
+  - **Ownership Ceiling & Toolchain Root Placement**: Inspect shared workspace/build configs, package exports, and locally verified sibling repository contracts within the declared `Ownership Ceiling` on disk; fix dependency, bundler, or compiler mismatches at the canonical root configuration (including proposing a Solution Override within this domain) rather than adding per-module shims.
   - Read `## Operational Continuity` in `<review_dir>/Context.md` and enforce the matching readiness boundary:
 
 | Operational Continuity Mode | Required Readiness Boundary |

@@ -11,6 +11,7 @@ Audits operational workflows, state machines, async concurrency, temporal/string
 - **Lineage & Boundary Alignment**:
   - Read all DAs in `## Cross-Referenced DAs & Dependency Lineage` in `Context.md` to verify state transitions, locks, and data flows integrate cleanly with `Upstream` DAs.
   - Differentiate permissive external ingress decoding (Postel's Law, preserving active regression test compatibility) from strict canonical egress and fail-fast internal domain logic.
+  - **Ownership Ceiling & Invariant Placement**: Inspect the highest owned state machine, concurrency coordinator, or shared core module within the declared `Ownership Ceiling` (shared package or locally verified sibling repository) on disk; fix broken invariants or races at the authoritative owner (including proposing a Solution Override within this domain) rather than layering workarounds in leaf callers.
 - **Empirical Verification (`<review_dir>/sandbox/Logic/`)**:
   - Author self-contained simulation scripts in `<review_dir>/sandbox/Logic/simulate_<name>.*` stepping through state transitions, async interleavings, or boundary inputs (emit stdout progress markers; monitor/kill hung tasks via `manage_task`). NEVER modify repository source files.
 - **Fix Pre-Verification & Miss-Probability Gate (Headless AI Implementer Baseline)**:

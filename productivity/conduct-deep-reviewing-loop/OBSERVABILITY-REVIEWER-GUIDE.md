@@ -14,6 +14,7 @@ Audits telemetry, error context preservation, crash boundaries, CLI stream hygie
     - NEVER demand distributed OpenTelemetry spans, W3C `traceparent` headers, or Kubernetes `/healthz` probes on local CLI tools, analytical pipelines, desktop apps, or isolated libraries.
     - NEVER classify best-effort temporary file cleanup in `finally` blocks (`try: unlink() except OSError: pass`) or missing `DEBUG` logs in transient retry loops as blocking defects.
   - Read all DAs in `## Cross-Referenced DAs & Dependency Lineage` to keep error schemas, correlation headers, and logger interfaces synchronized with `Upstream` DAs.
+  - **Ownership Ceiling & Shared Diagnostic Placement**: Inspect the highest owned logger, redactor, error taxonomy, or telemetry sink within the declared `Ownership Ceiling` (shared package or locally verified sibling repository) on disk; centralize redaction, error chaining, and stream hygiene at the shared boundary (including proposing a Solution Override within this domain) rather than repeating ad-hoc leaf handling.
 - **Fix Pre-Verification & Miss-Probability Gate (Headless AI Implementer Baseline)**:
   - Verify on disk that referenced loggers, collectors, and config schemas exist and that boundary contracts are updated symmetrically.
 

@@ -12,6 +12,7 @@ Audits authentication, authorization boundaries, input parsing, secret hygiene, 
   - Read `## Security Scope & Threat Model Tier` in `<review_dir>/Context.md`. If `Security Status: NO_SECURITY_BOUNDARY` is declared and verified against the DA, return `STATUS: PASS` immediately.
   - Ground demands in the declared architecture: do NOT demand remote cloud enterprise auth on purely local/offline desktop utilities if it contradicts project architecture.
   - Read all DAs in `## Cross-Referenced DAs & Dependency Lineage` to keep credential storage, authz middleware, and redaction contracts consistent with `Upstream` DAs.
+  - **Ownership Ceiling & Trust-Boundary Placement**: Enforce ingress parsing, authz/IPC membranes, and secret isolation at the outermost owned trust boundary within the declared `Ownership Ceiling` (shared package or locally verified sibling repository on disk), proposing a Solution Override within this domain whenever leaf validation leaves the boundary exposed or duplicated.
 - **Fix Pre-Verification & Miss-Probability Gate (Headless AI Implementer Baseline)**:
   - Verify on disk that referenced middleware, crypto APIs, schemas, and target locations exist and that producer/consumer boundaries are updated symmetrically.
 

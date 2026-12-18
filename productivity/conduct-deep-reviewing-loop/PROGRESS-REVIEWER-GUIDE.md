@@ -10,6 +10,7 @@ Audits whether the Directive Artifact (DA) establishes an incremental, dependenc
   - **Synthesis & Forward Simulation**: After scanning the entire DA end-to-end, review `Findings.md` to reconcile cross-ticket execution ordering, eliminate false positives, group shared root causes, mentally apply all proposed transformations, and re-audit the projected ticket DAG. Report all WBS, sequencing, and slicing defects in one pass directly to `<review_dir>/reports/Progress.md` via your native file-writing tool (NEVER write helper `.js`/`.py` scripts in `sandbox/Progress/` to generate or edit reports).
 - **Lineage & Operational Continuity Alignment**:
   - Read all DAs in `## Cross-Referenced DAs & Dependency Lineage` in `Context.md` so target tickets do not duplicate or invert `Upstream` milestones.
+  - **Ownership Ceiling & Cross-Layer WBS Scope**: Evaluate ticket boundaries against the declared `Ownership Ceiling` (full repo, shared packages, or locally verified sibling repositories); when a root fix belongs in a higher owned layer or sibling repo, sequence it as a prerequisite foundation ticket ($S$) or clean upstream/downstream split (including reframing the PRD title/scope) rather than trapping work in leaf workarounds.
   - Read `## Operational Continuity` in `<review_dir>/Context.md` and enforce the matching phasing/slicing model:
 
 | Operational Continuity Mode | Required Phasing & Verification Model |
