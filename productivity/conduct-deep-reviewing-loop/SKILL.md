@@ -7,6 +7,8 @@ description: Use when asked to conduct a multi-role review loop with cross-domai
 
 Multi-agent review loop using isolated clean-slate domain reviewers, topological dependency routing, independent gatekeeping, and cross-domain remediation review to verify Directive Artifacts (DA).
 
+> **Gemini Task:** When executing in Gemini Task, read [`GEMINI-TASK-GUIDE.md`](GEMINI-TASK-GUIDE.md) before Step 1; it overrides Layer 1/Layer 2 topology, subagent I/O, and trace vault storage.
+
 ## Execution Architecture
 
 | Layer | Agent | Primary Responsibility |
