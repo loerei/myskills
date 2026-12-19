@@ -21,12 +21,15 @@ flowchart TD
     Roster --> Dispatch["Dispatch Current Tier L3 Subagents in Parallel (Clean-Slate, Inline Inputs)"]
     Dispatch --> Collect["Collect Responses -> Write <review_dir>/reports/<Role>.md Locally"]
     Collect --> Gate["Verify Cited Local Files on Disk -> Gate per HOW-TO-GATE.md"]
-    Gate --> NextTier{"More Active<br/>DAG Tiers?"}
+    Gate --> HasFixes{"Blocking Issues /<br/>Early Suspension?"}
+    HasFixes -->|"No"| NextTier{"More Active<br/>DAG Tiers?"}
     NextTier -->|"Yes"| Dispatch
-    NextTier -->|"No"| CR{"!NCR Active?"}
-    CR -->|"No"| RunCR["Dispatch Cross-Reviewer Subagents in Parallel -> Gate & Incorporate"]
-    CR -->|"Yes"| Mutate["Mutate Target DA(s) Locally (+ .bak.md) -> Write State.md & Analyzation.md"]
-    RunCR --> Mutate
+    NextTier -->|"No"| Mutate["Write State.md & Analyzation.md (Zero DA Mutation)"]
+    HasFixes -->|"Yes"| CR{"!NCR Active?"}
+    CR -->|"No"| RunCR["Dispatch Step 4B Cross-Reviewers per REVIEW-HOST-GUIDE.md -> Gate & Incorporate"]
+    CR -->|"Yes"| MutateFix["Mutate Target DA(s) Locally (+ .bak.md) -> Write State.md & Analyzation.md"]
+    RunCR --> MutateFix
+    MutateFix --> Sync
     Mutate --> Sync["Upload Round Artifacts to <gdrive_vault>/round-NN/ -> Purge Local Scratch"]
     Sync --> Verdict{"Verdict in<br/>State.md?"}
     Verdict -->|"ROUND_REVISION_NEEDED"| PA{"!PA Active &<br/>Budget B == 0?"}
@@ -45,7 +48,7 @@ flowchart TD
    - **Fallback:** For single-file/tiny targets or when archive upload is unavailable, inline the required DA(s), guides, subdocuments, and source excerpts directly.
 2. **Isolation & Banned Tokens:** NEVER include `<review_dir>/host/`, sibling reviewer reports, or prior-round trace artifacts inside the snapshot archive. NEVER pass `<review_dir>/host/` contents, sibling reviewer reports, Google Drive **folder** URLs/IDs, or iteration tokens (`Round`, `Sweep`, `Targeted`, `Re-verify`, `Re-audit`, `Fix`, `Pass`, `Iteration`, `Previous round`) in subagent roles or prompts.
 3. **Output Override:** Instruct each Layer 3 subagent to return the complete `<Role>.md` (or `<AuthorRole>-CR-<CrossReviewerRole>.md`) markdown report directly in its final response instead of writing to `<review_dir>/reports/` or `<review_dir>/sandbox/`.
-4. **Tier Batching:** Dispatch all active roles in the same DAG tier (or all Cross-Reviewers in the same wave) in parallel in one turn, then wait for all subagents in the batch to finish before gating. NEVER dispatch Tier $T+1$ before Tier $T$ clears gate.
+4. **Tier & Cross-Review Batching:** Dispatch all active roles in the same DAG tier (or all Cross-Reviewers in the same wave) in parallel in one turn, then wait for all subagents in the batch to finish before gating. NEVER dispatch Tier $T+1$ before Tier $T$ clears gate, and NEVER skip Step 4B Cross-Review (including on Early Suspension) unless `!NCR` is explicitly active; honor the user's configured Wave Cap (`UNLIMITED` or `!CRC<N>`) without imposing a lower runtime cap.
 5. **Local Persistence & Grounding Verification:** Write each returned report verbatim to `<review_dir>/reports/<Role>.md` (or `<AuthorRole>-CR-<CrossReviewerRole>.md`) using local file tools. Before accepting any defect or Required Fix at gate, inspect the cited local files, callers, symbols, and configs directly on disk.
 
 ## 4. Google Drive Trace Vault & Delivery
