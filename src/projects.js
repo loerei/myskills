@@ -30,21 +30,6 @@ export function discoverProjects(parentDir, excludePatterns) {
   return projects;
 }
 
-function hasSkillsInstalled(projectPath) {
-  const checkPaths = [
-    path.join(projectPath, '.agents', 'skills'),
-    path.join(projectPath, '.gemini', 'skills'),
-    path.join(projectPath, 'skills')
-  ];
-
-  for (const p of checkPaths) {
-    if (fs.existsSync(p) && fs.readdirSync(p).length > 0) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /**
  * Process a single project to sync skills.
  * @param {string} projectPath 
@@ -56,10 +41,7 @@ export function processProject(projectPath, skillCatalog, { dryRun = false, allo
   const projectName = path.basename(projectPath);
   const result = { status: 'skipped', name: projectName, changes: [], errors: [] };
   
-  let needsInit = init;
-  if (!hasSkillsInstalled(projectPath)) {
-    needsInit = true;
-  }
+  const needsInit = Boolean(init);
   
   if (needsInit && !dryRun) {
     try {
