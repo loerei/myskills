@@ -9,7 +9,7 @@ Verify why an existing structure, validation rule, schema, or configuration exis
 
 ## Directives
 
-1. **Gather Evidence First**: Before proposing removal or relaxation, inspect callers/importers, tests, and git history (`git log -S` / `git blame`) to establish original intent.
+1. **Gather Evidence First**: Before proposing removal or relaxation, inspect callers/importers, tests, and git history (e.g., `git log -L <start>,<end>:<file>`, `git blame -w -C`, or `git log -S`) to trace the introducing commit (`git show <sha>`) and establish original intent, stepping back past formatting/refactor commits (`<sha>~1`) when `blame` masks the origin.
 2. **Distinguish Contract vs. Defect**: If the underlying goal remains valid, fix the implementation defect; NEVER delete or dilute the contract.
 3. **Trace Upstream First**: Verify whether runtime errors originate from invalid upstream data providers before altering downstream enforcers.
 4. **Approval Gate**: Output the Intent Audit report and obtain explicit user approval BEFORE modifying or deleting code.
