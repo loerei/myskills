@@ -60,10 +60,20 @@ flowchart TD
 - Draft Artifact: `<draft_path>`
 - Repository Guidelines: `AGENTS.md`
 
-## Execution Regimes
+## Cross-Referenced DAs & Dependency Lineage *(omit if none)*
+- `<Upstream | Downstream>` | `<Implemented | Unimplemented>` | `<path>` | `<contract boundary>`
+
+## Execution Regimes & Baseline
 - **Change Mode**: `BROWNFIELD | GREENFIELD` *(Default `BROWNFIELD` whenever an existing product codebase exists: `User/PRD > Existing Product Patterns & initial intended UXUI > Guide Defaults`; existing observable behavior, contracts, and `initial intended UXUI` default to `PRESERVE` unless declared under `INTENTIONALLY_CHANGED`)*
-- **Operational Continuity**: `CONTINUOUS_OPERATION | NON_CONTINUOUS_OPERATION`
+- **Baseline Commit**: `<git rev-parse HEAD>`
+- **Reviewed Scope**: `<target paths / source directories>`
+- **Operational Continuity**: `CONTINUOUS_OPERATION | NON_CONTINUOUS_OPERATION | NON_CONTINUOUS_INTERMEDIATE` *(If `NON_CONTINUOUS_OPERATION`: end-to-end runtime operation is required only at terminal cutover, not between intermediate tickets; temporary cross-ticket bridges/shims are prohibited, and existing persisted data MUST migrate cleanly V1 -> V2 at cutover)*
 - **UX/UI Regime & Form Factor** *(if UI-facing)*: `PRAGMATIC_PRODUCT_UX | STRICT_ACCESSIBILITY_COMPLIANCE` and `DESKTOP_ONLY | CROSS_DEVICE_RESPONSIVE`
+
+## Ownership Ceiling & Solution Authority
+- **Ownership Ceiling**: `WHOLE_REPO` *(default; or `WHOLE_ORG` listing locally accessible sibling repository paths for polyrepo work; narrow only when user criteria restrict editable layers)*
+- **User Goal & Hard Constraints (Immutable)**: <Problem statement and non-negotiable user requirements>
+- **Draft Solution, Placement & Title (Mutable)**: <Reviewer may propose replacing the draft's mechanism, target layer, or framing within `Ownership Ceiling` whenever a higher owned layer solves the `User Goal` with lower net debt, duplication, or fragility>
 
 ## Required Reading (MUST read all listed artifacts)
 
@@ -74,6 +84,13 @@ flowchart TD
 | Subdoc Router | `../conduct-deep-reviewing-loop/REF-ROUTER.md` | Routes matching domain subdocuments for selected guides |
 | Reviewer Guide(s) | `../conduct-deep-reviewing-loop/<Role>-REVIEWER-GUIDE.md` | <Why this domain role applies to this draft> |
 | Domain Skill(s) | `<task_domain_skill_path>` | <Why this skill governs the target artifact> |
+
+<!-- Conditional Domain Scope Sections (include ONLY for guides listed in Required Reading above; use exact headings and enum values from ../conduct-deep-reviewing-loop/SKILL.md Step 1 so each guide's routing table loads the matching subdocuments and skips out-of-regime rules):
+- If `DATA-MIGRATION-REVIEWER-GUIDE.md` is listed -> add `## Data Storage & Migration Scope` (`Persistence Status: TOUCHES_PERSISTENCE`, `Storage Archetype`, engine, target seams)
+- If `DATA-SCIENCE-REVIEWER-GUIDE.md` is listed -> add `## Data Science & ML Modeling Scope` (`ML Status: TOUCHES_DATA_SCIENCE`, `Objective Regime`, `Active Subsystems`, `DA Constraints`)
+- If `OBSERVABILITY-REVIEWER-GUIDE.md` is listed -> add `## Observability Scope & Monitoring Archetype` (`Observability Status: TOUCHES_OBSERVABILITY`, `Primary Archetype`, diagnostic sinks/privacy)
+- If `SECURITY-REVIEWER-GUIDE.md` is listed -> add `## Security Scope & Threat Model Tier` (`Security Status: TOUCHES_SECURITY_BOUNDARY`, `Primary Archetype`, trust boundaries/vectors)
+-->
 
 ## Task Audit Checklist
 1. **User Requirements**: <Synthesized feature requirements and constraints>
@@ -133,7 +150,7 @@ Execution Sequence:
 1. Read Domain Context (<review_dir>/Context.md) FIRST to identify active regimes, scope boundaries, Out-of-Scope / Non-Goals exclusions, and the full Required Reading list.
 2. Read every artifact listed under `## Required Reading` in Context.md using your native file-reading tool.
 3. Selective Subdoc Loading: Cross-reference each loaded `<Role>-REVIEWER-GUIDE.md` Routing Table with Context.md and Target Artifact(s). Read ONLY subguides whose trigger conditions match.
-4. Deep Audit & Verification: Capture findings incrementally in <review_dir>/sandbox/Reviewer/Findings.md. Inspect live callers/readers, CSS/tokens, fixtures, and runner/bundler configs directly on disk before finalizing any defect or Required Edit (never infer keys, paths, or behavior from memory). Ignore `host/`, `Gate Response Protocol`, and `Cross-Review` sections inside deep-review guides.
+4. Zoom-Out & Deep Audit: FIRST zoom out to the declared Ownership Ceiling in Context.md — evaluate whether the root cause or cleanest solution belongs at a higher owned layer, shared package, or locally accessible sibling repository rather than patching at the leaf (preserving immutable `User Goal & Hard Constraints`). Capture findings incrementally in <review_dir>/sandbox/Reviewer/Findings.md. Inspect live callers/readers, CSS/tokens, fixtures, and runner/bundler configs directly on disk before finalizing any defect or Required Edit (never infer keys, paths, or behavior from memory). Ignore `host/`, `Gate Response Protocol`, and `Cross-Review` sections inside deep-review guides.
 5. Synthesize final evaluation directly into Output Path (<review_dir>/reports/Reviewer.md) using the output schema in Context.md (`STATUS: PASS` or `STATUS: REVISIONS NEEDED`), then notify the parent agent.
 ```
 
@@ -160,4 +177,5 @@ Execution Sequence:
 | `!FPA` | Mid-flight | Kills the active Reviewer subagent immediately, discards pending feedback, prevents edits, and pauses awaiting user instructions. |
 | `!BF` / `!GF` | Start-time | Sets `Change Mode` in `Context.md` (`BROWNFIELD` default when existing codebase present; `GREENFIELD` for new repos). |
 | `!NC` | Start-time | Sets `Operational Continuity: NON_CONTINUOUS_OPERATION` in `Context.md`. |
+| `!NC0` / `!NCI` | Start-time | Sets `Operational Continuity: NON_CONTINUOUS_INTERMEDIATE` in `Context.md`. |
 | `!A11Y` / `!MOBILE` | Start-time | Sets `UX/UI Regime: STRICT_ACCESSIBILITY_COMPLIANCE` / `Form Factor: CROSS_DEVICE_RESPONSIVE` in `Context.md`. |
