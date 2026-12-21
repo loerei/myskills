@@ -24,6 +24,7 @@ Render hard-to-reach production UI states (errors, size limits, empty/loading st
 | App has a live dev server (e.g. Vite) | Create `.scratch/ui-previews/<name>/index.html` + `entry.tsx` (or a stub-injecting dev proxy) served by the project's dev server that installs outer-boundary stubs (`window.*` bridge, MSW/fetch mock, URL params) and imports the real entrypoint or root shell (prefer direct entrypoint/shell import over duplicating providers or CSS so upstream updates propagate; mirror selectively only if top-level side effects conflict). |
 | Repo already configures Storybook, Ladle, or Histoire | Mount the full page/shell in a temporary story under `.scratch/ui-previews/<name>/` (or Storybook's configured preview) using the app's root theme/CSS and mocked boundary callbacks. |
 | No live dev server exists | Serve `.scratch/ui-previews/<name>/` via a local watch/reload harness or minimal static server and state clearly that manual refresh is required. |
+| Target state lives only in internal component state (e.g. deep `useState` / unpersisted wizard step) with no outer-boundary seam | Auto-drive the real UI to that state from the preview stub on load if deterministic; otherwise STOP and ask whether to navigate manually or extract a minimal seam (URL param, store init, or controlled prop). Do NOT silently edit production code or mock internal modules. |
 
 ## Reuse, Recovery & Teardown
 
