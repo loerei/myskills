@@ -1,93 +1,163 @@
 ---
 name: conduct-reviewing-loop
-description: Use when iteratively auditing draft plans (Mode A) or spec-backed code (Mode B).
+description: Use when iteratively auditing draft implementation plans, PRDs, or design specs before coding.
 ---
 
 # Conduct Reviewing Loop
 
-Run iterative, independent subagent reviews to stress-test plans (pre-implementation) or validate codebase diffs against approved specifications (post-implementation) against explicit user and system criteria.
+Run iterative, clean-slate subagent audits to stress-test unapproved draft plans, PRDs, RFCs, or skill specs before implementation. For post-implementation code diff validation against an approved spec, use `conduct-code-validation`. The Main Agent acts as Host and Critical Gate directly; all specialist reviewer roles are consolidated into one ephemeral Reviewer subagent per round.
 
-## Dual-Mode Architecture & Workflows
+## Architecture & Workspace Layout
+
+```text
+<repo-root>/<review_dir>/     # .scratch/review-<short_title>/
+├── Context.md                # [PUBLIC] Frozen scope, regimes, Required Reading (guides + rationale), exclusions
+├── reports/
+│   └── Reviewer.md           # Single consolidated reviewer evaluation for the current round
+└── sandbox/
+    └── Reviewer/
+        └── Findings.md       # Incremental defect scratchpad (purged every round)
+```
+
+| Layer | Agent | Responsibility |
+| :--- | :--- | :--- |
+| **Host & Gate** | Main Agent | Resolves `<review_dir>`, initializes `Context.md` (with `## Required Reading` guides and selection rationale), spawns clean-slate Reviewer per round, critically evaluates `reports/Reviewer.md`, updates the draft document, manages `!PA` / `!FPA`, and purges `<review_dir>` on completion. |
+| **Reviewer** | Ephemeral Subagent | Single clean-slate reviewer per round consolidating all selected `<Role>-REVIEWER-GUIDE.md` domains from `../conduct-deep-reviewing-loop/`. |
+
+## Workflow
 
 ```mermaid
 flowchart TD
-    Start["Start Review Loop<br/>(Version = 1, PassCount = 0, SP = !SP or 1)"] --> ModeSelect{"Select Review Mode"}
-    
-    ModeSelect -->|"Mode A (Pre-Implementation)"| ModeA["Mode A: Design & Plan Audit<br/>(Refine unapproved draft plan/spec)"]
-    ModeSelect -->|"Mode B (Post-Implementation)"| ModeB["Mode B: Implementation Validation<br/>(Audit code diff against approved plan/PRD)"]
+    Init["Init <review_dir> & Context.md<br/>(Required Reading + Regimes, PassCount = 0, SP = !SP or 1)"] --> Spawn["Spawn Clean-Slate Reviewer<br/>(Invariant Prompt)"]
+    Spawn --> Eval{"Main Agent: Gate Evaluation<br/>of reports/Reviewer.md"}
 
-    ModeA --> SynthA["1. Synthesize Criteria & Task Domain Skills"] --> PrepDraftA["2. Identify/Prepare Target Draft"] --> ReadRefA["3. Read MODE-A-DESIGN-AUDIT.md"] --> SavePromptV["4. Save Prompt to scratch/reviewer_prompt_v1.md"]
-    
-    ModeB --> SynthB["1. Synthesize Coverage Verification Checklist"] --> GenDiff["2. Generate scratch diff(s)"] --> ReadRefB["3. Read MODE-B-CODE-VALIDATION.md"] --> SavePromptV
-    
-    SavePromptV --> UserGateV{"5. User Confirms Prompt?<br/>(Keyword: 'Conduct?')"}
-    UserGateV -->|"Confirmed ('Conduct?')"| FreezeV["6. Freeze Prompt as Active Prompt"]
-    UserGateV -->|"Prompt Feedback / !PU"| RefinePrompt["Refine Prompt"] --> SavePromptV
-    
-    FreezeV --> BlindSpawn["7. Spawn Independent Reviewer #N (Using Active Frozen Prompt)"]
-    BlindSpawn --> CritEval{"8. Critical Evaluation of Feedback (Main Agent)"}
-    
-    CritEval -->|"Valid Edits Needed"| ResetPass["Reset PassCount = 0"] --> CheckExc{"New User Request / New Spec / !PU?"}
-    
-    CheckExc -->|"No (Standard Fix)"| ApplyFix["Apply fixes (Mode A: Draft / Mode B: Code)"] --> CheckPA{"!PA Active AND Not Final PASS?"}
-    CheckExc -->|"Yes (!PU / Exception)"| IncVer["Version = Version + 1"] --> SavePromptNew["Save scratch/reviewer_prompt_v{Version}.md"] --> UserGateNew{"User Confirms Prompt?<br/>(Keyword: 'Conduct?')"}
-    UserGateNew -->|"Confirmed ('Conduct?')"| FreezeNew["Freeze v{Version} as Active Prompt"] --> ApplyFix
-    UserGateNew -->|"Keep Previous"| KeepPrev["Keep Previous Active Prompt"] --> ApplyFix
+    Eval -->|"Valid Blocking Edits"| Reset["Reset PassCount = 0"] --> Fix["Update Draft Document<br/>(Neutral Spec, No Reviewer Refs)"]
+    Fix --> CheckPA{"!PA Active?"}
+    CheckPA -->|"Yes"| Pause["PAUSE: Report Edits & Await Resume"] --> Purge["Purge reports/ & sandbox/"] --> Spawn
+    CheckPA -->|"No"| Purge
 
-    CheckPA -->|"Yes (!PA Set)"| PauseLoop["PAUSE: Report Edits & Await User Resume"]
-    CheckPA -->|"No"| BranchMode{"Mode?"}
-    PauseLoop -->|"User Resumes"| BranchMode
+    Eval -->|"STATUS: PASS"| IncPass["PassCount += 1"] --> CheckSP{"PassCount >= SP?"}
+    CheckSP -->|"Yes"| Done["Purge <review_dir> & Present Draft<br/>(PRD: Stamp REVIEWED + Commit)"]
+    CheckSP -->|"No"| CheckPA
 
-    BranchMode -->|"Mode B"| Regendiff["Re-generate .diff"] --> NextIter["Iteration N = N + 1"] --> BlindSpawn
-    BranchMode -->|"Mode A"| NextIter
+    Eval -->|"All Points Invalid"| Excl["Record Approved Exclusions in<br/>Out-of-Scope / Non-Goals & Ask User"]
+    Excl -->|"Approved"| Done
+    Excl -->|"Rejected"| Reset
 
-    CritEval -->|"STATUS: PASS"| PassCounter{"PassCount = PassCount + 1<br/>PassCount >= SP?"}
-    PassCounter -->|"Yes (Final PASS)"| Present["9. Present Verified Final Output"]
-    PassCounter -->|"No (Not Final PASS)"| CheckPA{"!PA Active AND Not Final PASS?"}
-
-    CritEval -->|"All Points Evaluated Invalid"| JustifyUser["Document Exclusions & Report to User"] --> UserGateFinal{"User Approves Rationale?"}
-    UserGateFinal -->|"Approved"| Present
-    UserGateFinal -->|"User Rejects Rationale"| ResetPass
-
-    UserFPA["User sends !FPA Mid-Loop"] -.->|"Emergency Signal"| KillReviewer["Kill Running Reviewer #N Subagent<br/>& Discard Feedback"] -.-> PauseLoopEmergency["PAUSE: Emergency Stop & Await User Instructions"]
+    FPA["!FPA Mid-Loop"] -.-> Kill["Kill Running Reviewer & Discard Feedback"] -.-> PauseStop["PAUSE: Await Instructions"]
 ```
 
-### 1. Mode Selection & Review Matrix
+### Step 1: Initialize `<review_dir>` and `Context.md`
 
-| Mode | Target Artifacts | Primary Goal | Reviewer Action | Termination Condition |
-| :--- | :--- | :--- | :--- | :--- |
-| **Mode A: Design & Plan Audit** *(Pre-Implementation)* | Draft `implementation_plan.md`, PRD, Skill RFC | Discover architectural gaps, edge cases, and design flaws before coding | Output numbered edits to the **draft document** | `Final PASS` ($\text{PassCount} = \text{SP}$; stamp `Review Status: REVIEWED` & `Reviewed-At-Commit` on PRDs) or User-Approved Invalid Rationale |
-| **Mode B: Implementation Validation** *(Post-Implementation)* | Approved Plan / PRD + Tickets + Diff Artifact(s) + Modified Code/Tests | Verify 100% spec coverage, zero regressions, zero scope creep, and full compliance | Output numbered missing spec items, parity drifts, or defects in the **codebase** | `Final PASS` ($\text{PassCount} = \text{SP}$) or User-Approved Invalid Rationale |
+1. Resolve `<short_title>` (explicit prompt slug, H1 title stripped of `Plan:`/`Spec:` prefix, or filename stem; lowercase, hyphenated, max 25 chars) and bind `<review_dir>` = `.scratch/review-<short_title>`.
+2. Create or purge `<review_dir>/reports/` and `<review_dir>/sandbox/Reviewer/`.
+3. Author `<review_dir>/Context.md` using the template below. Because this uses the same regime headers as `conduct-deep-reviewing-loop`, loaded `<Role>-REVIEWER-GUIDE.md` files resolve regimes directly without missing-context overrides. `Context.md` MUST stay frozen during reviewer execution and MUST NOT contain leading questions, round/iteration numbers, past reviewer scores, or meta-changelogs.
 
-### 2. Reviewer Loop Protocol (Blind Protocol & Approval Gate)
+````markdown
+# Review Context
 
-> [!IMPORTANT]
-> **Prompt Persistence & Approval Gate Protocol**:
-> 1. **Synthesize Task Domain Skills & Read Templates**: Read `MODE-A-DESIGN-AUDIT.md` (Mode A) or `MODE-B-CODE-VALIDATION.md` (Mode B) using your native file-reading tool. Under `Required Reading` in the synthesized reviewer prompt, include 1-2 matching `<Role>-REVIEWER-GUIDE.md` files from `../conduct-deep-reviewing-loop/` (Mode A, with output/workspace override) or `<skill_dir>/REVIEWER-CODE-VALIDATION.md` + `<skill_dir>/REVIEWER-ANTI-LAZINESS.md` (Mode B), alongside task domain skills. NEVER pass `SKILL.md`, `MODE-A-DESIGN-AUDIT.md`, or `MODE-B-CODE-VALIDATION.md` to Subagents.
-> 2. **Save Prompt & `.diff`**: Save every reviewer prompt to `<scratch_dir>/reviewer_prompt_v<Version>.md`. In Mode B, generate diff artifact(s) per `MODE-B-CODE-VALIDATION.md` §3 and re-generate updated diffs after each fix round (keeping the approved spec immutable).
-> 3. **Initial User Approval Gate (Disambiguated)**: Present `<scratch_dir>/reviewer_prompt_v1.md` to the user and **AWAIT EXPLICIT KEYWORD "Conduct?"** (or *"Conduct review"*) before spawning Reviewer #1. *Do NOT ask using "Approve" or "Proceed" for prompt authorization to prevent lower-tier models from confusing prompt confirmation with direct Tier 3 plan/source approval.*
-> 4. **Immutable Active Prompt Reuse**: Freeze the approved prompt as Active Prompt ($P_{active}$) and reuse it 100% identically for subsequent reviewers (#2, #3... #N), changing only the Reviewer ID.
-> 5. **Prompt Revision Exception (v1 $\rightarrow$ vN)**: Prompt updates (`reviewer_prompt_v<Version>.md`) are permitted ONLY if triggered by `!PU`, explicit user instructions, a newly discovered High-Level Specification, or user-approved exclusions/non-goals (Mode B), all requiring user confirmation (*"Conduct?"*).
-> 6. **Preventing Blind Reviewer Deadlocks**: Record user-approved rejected suggestions under **Out-of-Scope / Non-Goals** in the draft (Mode A) or in `reviewer_prompt_v<Version>.md` (Mode B) so subsequent blind reviewers do not re-raise them.
-> 7. **Clean & Neutral Artifact Rule (Anti-Anchoring)**: Integrate Mode A draft updates seamlessly as native specifications without past reviewer references, reviewer-based version tags, or meta-changelogs. On Mode A `Final PASS` for a `PRD.md` (or plan with header metadata), stamp `Review Status: REVIEWED` and `Reviewed-At-Commit: <git rev-parse HEAD>` so downstream implementers and `gitpublish-prd-and-tickets` recognize the verified baseline.
+## Target Artifact(s)
+- Draft Artifact: `<draft_path>`
+- Repository Guidelines: `AGENTS.md`
 
-> [!WARNING]
-> **Critical Evaluation & Non-Blocking Churn Guard (Main Agent Gatekeeper)**: Evaluate reviewer feedback critically against YAGNI, empirical codebase facts, repository rules (`AGENTS.md`), and rejection criteria in `../conduct-deep-reviewing-loop/HOW-TO-GATE.md` (Mode A) or `REVIEWER-CODE-VALIDATION.md` (Mode B) — rejecting `Spec-Induced Regression` that overrides `BROWNFIELD` patterns or `initial intended UXUI` without `INTENTIONALLY_CHANGED`, `Ungrounded Fix Proposal` lacking `Proof` or on-disk verification of APIs/CSS/keys/runner paths, and regime-mismatched Mobile/WCAG/Continuous-Op demands.
-> - **Non-Blocking Churn Guard**: Items listed under `Suggestions for Improvement (Optional / Non-blocking)` do NOT affect `STATUS: PASS`. The Main Agent **MUST NOT** edit the draft plan, modify codebase files, or reset `PassCount` based on non-blocking suggestions unless the user explicitly commands it.
+## Execution Regimes
+- **Change Mode**: `BROWNFIELD | GREENFIELD` *(Default `BROWNFIELD` whenever an existing product codebase exists: `User/PRD > Existing Product Patterns & initial intended UXUI > Guide Defaults`; existing observable behavior, contracts, and `initial intended UXUI` default to `PRESERVE` unless declared under `INTENTIONALLY_CHANGED`)*
+- **Operational Continuity**: `CONTINUOUS_OPERATION | NON_CONTINUOUS_OPERATION`
+- **UX/UI Regime & Form Factor** *(if UI-facing)*: `PRAGMATIC_PRODUCT_UX | STRICT_ACCESSIBILITY_COMPLIANCE` and `DESKTOP_ONLY | CROSS_DEVICE_RESPONSIVE`
 
-## Subdoc References
+## Required Reading (MUST read all listed artifacts)
 
-- **Main Agent Orchestration Guides**: [MODE-A-DESIGN-AUDIT.md](MODE-A-DESIGN-AUDIT.md) (Mode A), [MODE-B-CODE-VALIDATION.md](MODE-B-CODE-VALIDATION.md) (Mode B).
-- **Subagent Reviewer Rubrics**: Mode A uses 1-2 matching `<Role>-REVIEWER-GUIDE.md` files from `../conduct-deep-reviewing-loop/`; Mode B uses [REVIEWER-CODE-VALIDATION.md](REVIEWER-CODE-VALIDATION.md) and [REVIEWER-ANTI-LAZINESS.md](REVIEWER-ANTI-LAZINESS.md).
+| Artifact | Path | Selection Rationale |
+| :--- | :--- | :--- |
+| Target Draft | `<draft_path>` | Artifact under audit |
+| Repo Rules | `AGENTS.md` | Repository conventions, tier boundaries, and plan format |
+| Subdoc Router | `../conduct-deep-reviewing-loop/REF-ROUTER.md` | Routes matching domain subdocuments for selected guides |
+| Reviewer Guide(s) | `../conduct-deep-reviewing-loop/<Role>-REVIEWER-GUIDE.md` | <Why this domain role applies to this draft> |
+| Domain Skill(s) | `<task_domain_skill_path>` | <Why this skill governs the target artifact> |
 
-## Domain Terms and Modifiers
+## Task Audit Checklist
+1. **User Requirements**: <Synthesized feature requirements and constraints>
+2. **Architecture & Repo Rules**: <Key invariants from `AGENTS.md` and referenced skills>
+3. **Domain & Edge-Case Completeness**: <Error paths, boundary validation, and safety criteria>
+4. **Plan / Spec Structure**: Verify `AGENTS.md` plan layout (`- [ ]` on file entries/test commands; no standalone execution-steps section) for implementation plans, or `prd-and-tickets` structure (`Change Mode`, `## Intentional Deltas`, `- [ ] N. **Title**:` + indented `- **Files:**`, and `Replaces:` on legacy replacements) for PRDs/tickets.
+5. **Coverage Completeness**: Verify proposed edits, schema changes, and edge cases map to concrete verification checks.
 
-- **`PassCount`**: Consecutive `STATUS: PASS` evaluations; resets to `0` on `STATUS: REVISIONS NEEDED`. `Final PASS` completes the loop when $\text{PassCount} = \text{SP}$.
-- **`Active Prompt`**: The frozen, user-approved prompt file (`<scratch_dir>/reviewer_prompt_v<Version>.md`) reused identically across blind reviewers.
+## Out-of-Scope / Non-Goals
+- <Explicit exclusions and user-approved rejected findings>
+
+## Active Modifiers
+- `<e.g. !SP1, !PA, !BF, !NC>`
+
+## Output Format (Consolidated Single Reviewer)
+Ignore `host/`, `Gate Response Protocol`, and `Cross-Review` sections inside deep-review guides. Write `<review_dir>/reports/Reviewer.md` using this exact format (`STATUS: PASS` or `STATUS: REVISIONS NEEDED` only; explain technical impossibilities under Blocking Issues with `STATUS: REVISIONS NEEDED`):
+
+```markdown
+### Review Evaluation
+
+- **Status**: `STATUS: PASS` or `STATUS: REVISIONS NEEDED`
+
+### Blocking Issues (Exhaustive List of ALL Identified Defects):
+1. **[Issue Title]**: <Concrete flaw, gap, or broken requirement>
+   - **Target Section**: `<Section Name / Draft Path>`
+   - **Proof**: `Evidence:` <verified `path:line`/config/runtime proof on disk> | `Placement & Impact:` <Local-only or cross-module/upstream placement impact>
+   - **Required Edit**: <Exact modification to be made to the draft document>
+
+### Suggestions for Improvement (Optional / Non-blocking):
+- <Optional polish that does NOT block PASS status>
+```
+````
+
+**Checklist When Populating `Context.md`:**
+- [ ] User goals, constraints, and `Out-of-Scope / Non-Goals` explicitly stated
+- [ ] `Execution Regimes` match prompt and repo archetype
+- [ ] Matching `<Role>-REVIEWER-GUIDE.md` files listed with concrete `Selection Rationale` (consolidate applicable roles; omit irrelevant ones)
+- [ ] Task-specific domain skills listed
+- [ ] Neutral draft check: no past reviewer references, meta-changelogs, or anchoring tags
+- [ ] No hardcoded env values, magic numbers, or fixed pixel layouts
+- [ ] Surgical changes, boundary validation, rollback/recovery, and empirical verification plan checked
+- [ ] Plan/PRD structure verified (`AGENTS.md` layout or `prd-and-tickets` structure)
+
+### Step 2: Spawn Clean-Slate Reviewer (Invariant Prompt)
+
+Reuse this exact prompt template across every iteration, changing only workspace/target paths. Do NOT include tokens `Round`, `Sweep`, `Targeted`, `Re-verify`, `Re-audit`, `Fix`, `Pass`, `Iteration`, or `Previous round` in the prompt or tool metadata. NEVER pass `SKILL.md` to the Reviewer.
+
+```text
+You are the Consolidated Reviewer for <Artifact Type> design audit.
+Review Workspace: <review_dir>
+Target Artifact(s): <draft_path(s)>
+Domain Context: <review_dir>/Context.md
+Sandbox Directory: <review_dir>/sandbox/Reviewer/
+Output Path: <review_dir>/reports/Reviewer.md
+
+Execution Sequence:
+1. Read Domain Context (<review_dir>/Context.md) FIRST to identify active regimes, scope boundaries, Out-of-Scope / Non-Goals exclusions, and the full Required Reading list.
+2. Read every artifact listed under `## Required Reading` in Context.md using your native file-reading tool.
+3. Selective Subdoc Loading: Cross-reference each loaded `<Role>-REVIEWER-GUIDE.md` Routing Table with Context.md and Target Artifact(s). Read ONLY subguides whose trigger conditions match.
+4. Deep Audit & Verification: Capture findings incrementally in <review_dir>/sandbox/Reviewer/Findings.md. Inspect live callers/readers, CSS/tokens, fixtures, and runner/bundler configs directly on disk before finalizing any defect or Required Edit (never infer keys, paths, or behavior from memory). Ignore `host/`, `Gate Response Protocol`, and `Cross-Review` sections inside deep-review guides.
+5. Synthesize final evaluation directly into Output Path (<review_dir>/reports/Reviewer.md) using the output schema in Context.md (`STATUS: PASS` or `STATUS: REVISIONS NEEDED`), then notify the parent agent.
+```
+
+### Step 3: Critical Evaluation & Loop Control (Main Agent Gate)
+
+1. Read `<review_dir>/reports/Reviewer.md` and evaluate every finding against YAGNI, empirical codebase facts, `AGENTS.md`, and rejection criteria in `../conduct-deep-reviewing-loop/HOW-TO-GATE.md`. Reject:
+   - `Spec-Induced Regression` overriding `BROWNFIELD` patterns or `initial intended UXUI` without `INTENTIONALLY_CHANGED`
+   - `Ungrounded Fix Proposal` lacking `Proof` or on-disk verification of APIs/CSS/keys/runner paths
+   - Regime-mismatched Mobile/WCAG/Continuous-Op demands
+2. **Non-Blocking Churn Guard:** Items under `Suggestions for Improvement (Optional / Non-blocking)` do NOT affect `STATUS: PASS`. Do NOT edit the draft or reset `PassCount` for non-blocking suggestions unless the user explicitly asks.
+3. **Clean & Neutral Artifact Rule (Anti-Anchoring):** Integrate draft edits seamlessly as native specifications with zero reviewer references, reviewer-based version tags, or meta-changelogs.
+   - **BAD:** `# Plan v4 (Per Reviewer #3 Feedback)` / `Fixes edgecase A pointed out by Reviewer #3 by...`
+   - **GOOD:** `# Comprehensive Feature Upgrade Plan` / `Normalizes effectiveText using cleanText || media.url to ensure unique pairKey generation for media-only messages.`
+4. **Stamp Verified PRDs:** On `PassCount >= SP` for a `PRD.md` (or plan with header metadata), stamp `Review Status: REVIEWED` and `Reviewed-At-Commit: <git rev-parse HEAD>`.
+5. **Purge Between Iterations:** Delete `<review_dir>/reports/Reviewer.md` and `<review_dir>/sandbox/Reviewer/*` before spawning the next Reviewer.
+6. **Finalize:** On `PassCount >= SP` (or user-approved invalid rationale), purge `<review_dir>` and present the verified draft.
+
+## Modifiers
 
 | Modifier | Timing | Action |
 | :--- | :--- | :--- |
-| `!SP<N>` | Start-time | Sets continuous `PASS` threshold `SP = N` (default: `1`). |
-| `!PU [Instructions]` | Mid-flight | Increments prompt version, writes `<scratch_dir>/reviewer_prompt_v<Version+1>.md`, awaits `"Conduct?"`, and freezes it as Active Prompt. |
-| `!PA` | Mid-flight | Pauses after applying valid fixes, reports edit summary, and awaits user resume before Reviewer #N+1 (skipped on `Final PASS`). |
-| `!FPA` | Mid-flight | Terminates the active reviewer subagent immediately, discards pending feedback, prevents edits, and pauses awaiting user instructions. |
+| `!SP<N>` | Start-time | Sets consecutive `STATUS: PASS` threshold `SP = N` (default: `1`). |
+| `!PA` | Mid-flight | Pauses after applying valid fixes, reports edit summary, and awaits user resume before next Reviewer (skipped when `PassCount >= SP`). |
+| `!FPA` | Mid-flight | Kills the active Reviewer subagent immediately, discards pending feedback, prevents edits, and pauses awaiting user instructions. |
+| `!BF` / `!GF` | Start-time | Sets `Change Mode` in `Context.md` (`BROWNFIELD` default when existing codebase present; `GREENFIELD` for new repos). |
+| `!NC` | Start-time | Sets `Operational Continuity: NON_CONTINUOUS_OPERATION` in `Context.md`. |
+| `!A11Y` / `!MOBILE` | Start-time | Sets `UX/UI Regime: STRICT_ACCESSIBILITY_COMPLIANCE` / `Form Factor: CROSS_DEVICE_RESPONSIVE` in `Context.md`. |

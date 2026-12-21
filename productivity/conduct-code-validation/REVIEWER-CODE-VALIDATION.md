@@ -34,10 +34,10 @@ As a Code Coverage Validator, verify on disk that the real codebase completely a
 - The review target is the **modified codebase and test files** alongside the diff artifact(s) and verification outputs.
 - Inspect every cited file, adjacent caller, and test runner output directly on disk before reporting a finding.
 
-Conclude evaluation and report back to the parent agent with this exact structure:
+Write your final evaluation to `<Output Path>` (`<review_dir>/reports/Reviewer.md`) and notify the parent agent using this exact structure:
 
 ```markdown
-### Review Evaluation: Reviewer #<N>
+### Review Evaluation
 
 - **Status**: `STATUS: PASS` or `STATUS: REVISIONS NEEDED`
 
