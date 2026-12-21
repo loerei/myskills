@@ -106,14 +106,21 @@ flowchart TD
 - `<e.g. !SP1, !PA, !BF, !NC>`
 
 ## Output Format (Consolidated Single Reviewer)
-Ignore `host/`, `Gate Response Protocol`, and `Cross-Review` sections inside deep-review guides. Write `<review_dir>/reports/Reviewer.md` using this exact format (`STATUS: PASS` or `STATUS: REVISIONS NEEDED` only; explain technical impossibilities under Blocking Issues with `STATUS: REVISIONS NEEDED`):
+Ignore `host/`, `Gate Response Protocol`, and `Cross-Review` sections inside deep-review guides. Write `<review_dir>/reports/Reviewer.md` using this exact format (`STATUS: PASS` or `STATUS: REVISIONS NEEDED` only; explain technical impossibilities under Blocking Issues with `STATUS: REVISIONS NEEDED`). MUST include `### Zoom-Out & Layer Placement` **before** `### Blocking Issues`, and MUST include one subsection per `<Role>-REVIEWER-GUIDE.md` listed in `## Required Reading` (never silently omit a category):
 
 ```markdown
 ### Review Evaluation
 
 - **Status**: `STATUS: PASS` or `STATUS: REVISIONS NEEDED`
 
-### Blocking Issues (Exhaustive List of ALL Identified Defects):
+### Zoom-Out & Layer Placement
+- **Ownership Ceiling Checked**: `<shared packages, core layers, or sibling repos inspected>`
+- **Placement Verdict**: `KEEP` or `OVERRIDE_PROPOSED` *(explain whether the draft's split/layer/upstream contract is cohesive and optimal, or cite the higher owned layer that should own it)*
+
+### Blocking Issues (Grouped by Selected Reviewer Guide):
+
+#### <Guide / Domain Name>
+*(List all blocking issues for this domain, OR write `No blocking issues. Checked: <files, packages, callers, or branches inspected>.`)*
 1. **[Issue Title]**: <Concrete flaw, gap, or broken requirement>
    - **Target Section**: `<Section Name / Draft Path>`
    - **Proof**: `Evidence:` <verified `path:line`/config/runtime proof on disk> | `Placement & Impact:` <Local-only or cross-module/upstream placement impact>
@@ -150,8 +157,8 @@ Execution Sequence:
 1. Read Domain Context (<review_dir>/Context.md) FIRST to identify active regimes, scope boundaries, Out-of-Scope / Non-Goals exclusions, and the full Required Reading list.
 2. Read every artifact listed under `## Required Reading` in Context.md using your native file-reading tool.
 3. Selective Subdoc Loading: Cross-reference each loaded `<Role>-REVIEWER-GUIDE.md` Routing Table with Context.md and Target Artifact(s). Read ONLY subguides whose trigger conditions match.
-4. Zoom-Out & Deep Audit: FIRST zoom out to the declared Ownership Ceiling in Context.md — evaluate whether the root cause or cleanest solution belongs at a higher owned layer, shared package, or locally accessible sibling repository rather than patching at the leaf (preserving immutable `User Goal & Hard Constraints`). Capture findings incrementally in <review_dir>/sandbox/Reviewer/Findings.md. Inspect live callers/readers, CSS/tokens, fixtures, and runner/bundler configs directly on disk before finalizing any defect or Required Edit (never infer keys, paths, or behavior from memory). Ignore `host/`, `Gate Response Protocol`, and `Cross-Review` sections inside deep-review guides.
-5. Synthesize final evaluation directly into Output Path (<review_dir>/reports/Reviewer.md) using the output schema in Context.md (`STATUS: PASS` or `STATUS: REVISIONS NEEDED`), then notify the parent agent.
+4. Zoom-Out & Per-Category Deep Audit: FIRST evaluate `Ownership Ceiling` (check shared packages, core layers, and locally accessible sibling repositories on disk to verify whether the root cause or split belongs at a higher owned layer; preserve immutable `User Goal & Hard Constraints`) and record that verdict in `Findings.md` before hunting local bugs. Next, audit every `<Role>-REVIEWER-GUIDE.md` listed in `## Required Reading` one category at a time, capturing findings and checked files/branches per category in <review_dir>/sandbox/Reviewer/Findings.md. Inspect live callers/readers, CSS/tokens, fixtures, and runner/bundler configs directly on disk before finalizing any defect or Required Edit (never infer keys, paths, or behavior from memory). Ignore `host/`, `Gate Response Protocol`, and `Cross-Review` sections inside deep-review guides.
+5. Synthesize final evaluation directly into Output Path (<review_dir>/reports/Reviewer.md) using the output schema in Context.md (`STATUS: PASS` or `STATUS: REVISIONS NEEDED`). Fill `### Zoom-Out & Layer Placement` AND every selected guide category explicitly (no silent skips: write `No blocking issues. Checked: ...` for clean domains), then notify the parent agent.
 ```
 
 ### Step 3: Critical Evaluation & Loop Control (Main Agent Gate)
