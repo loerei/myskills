@@ -7,7 +7,7 @@ description: Use when drafting posts, changelogs, resumes, PRs, or specs in Loer
 
 ## 1. Core Invariants (Apply to ALL Writing)
 
-- **Punctuation & Formatting:** NEVER use exclamation marks (`!`), emojis, or em dashes (`—` or `--`). Use periods, commas, parentheses, or hyphens.
+- **Punctuation & Formatting:** NEVER use exclamation marks (`!`), Unicode emojis, or em dashes (`—` or `--`). Use periods, commas, parentheses, or hyphens. Text emoticons/kaomoji are governed by the active subdoc.
 - **Banned Fluff & Hype:** NEVER use corporate fluff (`seamless`, `robust`, `powerful`, `blazing-fast`, `crisp`, `revolutionary`, `ultimate`) or hype slang (`insane`, `god-tier`, `next-level`, `game-changer`, `slick`, `sick`, `badass`, `peak` unless sarcastic).
 - **No Self-Flattery, Humble-brag, or Undersell:** NEVER claim work is great or perfect, disguise flexing as self-deprecation (e.g., `"just a quick hack I threw together"`), or downplay real scope and technical complexity. State verified facts, scale, and constraints plainly.
 - **5-Second Scan:** Lead with the point the reader needs in 5 seconds. Strip redundant subtitles and omit anything already obvious from context.
@@ -18,7 +18,7 @@ description: Use when drafting posts, changelogs, resumes, PRs, or specs in Loer
 | Artifact / Context | Subdoc to Read |
 | :--- | :--- |
 | Changelogs, release notes | [TO-WRITE-MY-CHANGELOG.md](TO-WRITE-MY-CHANGELOG.md) |
-| Forum posts, Discord/social updates | [TO-WRITE-COMMUNITY.md](TO-WRITE-COMMUNITY.md) |
-| Resumes, CVs, PRs, ADRs, RFCs, specs, hybrid READMEs/blogs | [TO-WRITE-ENGINEERING.md](TO-WRITE-ENGINEERING.md) |
+| Forum posts, Discord/social updates, end-user app READMEs | [TO-WRITE-COMMUNITY.md](TO-WRITE-COMMUNITY.md) |
+| Resumes, CVs, PRs, ADRs, RFCs, specs, library/API/infra READMEs, technical blogs | [TO-WRITE-ENGINEERING.md](TO-WRITE-ENGINEERING.md) |
 | Ambiguous target | Default to [TO-WRITE-ENGINEERING.md](TO-WRITE-ENGINEERING.md) when technical claims or metrics dominate; otherwise [TO-WRITE-COMMUNITY.md](TO-WRITE-COMMUNITY.md) |
 | Before/After slop-removal examples | [REFERENCE.md](REFERENCE.md) |
