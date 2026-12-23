@@ -3,18 +3,19 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { log, sendMessageToTab, sleep } from "./cdp-client.mjs";
+import { sendMessageToTab, sleep } from "./cdp-client.mjs";
+import { defaultLogger } from "./logger.mjs";
 
 export const DEFAULT_REFILL_MESSAGE =
   "Refilled. Read host/State.md, re-read the Host guides, and continue.";
 
-export function createRefillHandler({ opts, moveToFailed }) {
-  const convoState = new Map(); // convoId -> { refills, lastSentAt, seenNonces: Set<string> }
+export function createRefillHandler({ opts, moveToFailed, logger = defaultLogger }) {
+  const convoState = new Map(); // convoId -> { refills, lastSentMono, seenNonces: Set<string> }
 
   function getState(convoId) {
     let st = convoState.get(convoId);
     if (!st) {
-      st = { refills: 0, lastSentAt: 0, seenNonces: new Set() };
+      st = { refills: 0, lastSentMono: 0, seenNonces: new Set() };
       convoState.set(convoId, st);
     }
     return st;
@@ -35,10 +36,16 @@ export function createRefillHandler({ opts, moveToFailed }) {
 
     if (st.seenNonces.has(nonce)) {
       if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-      log(`SKIP duplicate refill nonce ${nonce} for ${convoId} (${base})`);
+      logger.info("refill", "SKIP duplicate nonce", { convoId, nonce, file: base });
       return;
     }
     if (st.refills >= opts.maxRefills) {
+      logger.state("refill", "queued", "limit_failed", {
+        convoId,
+        file: base,
+        refills: st.refills,
+        maxRefills: opts.maxRefills,
+      });
       moveToFailed(
         filePath,
         `Reached max refills (${opts.maxRefills}) for convoId ${convoId}`
@@ -46,14 +53,22 @@ export function createRefillHandler({ opts, moveToFailed }) {
       return;
     }
 
-    const elapsed = Date.now() - st.lastSentAt;
-    if (st.lastSentAt > 0 && elapsed < opts.minIntervalMs) {
-      await sleep(opts.minIntervalMs - elapsed);
+    const elapsed = st.lastSentMono > 0 ? performance.now() - st.lastSentMono : Infinity;
+    if (elapsed < opts.minIntervalMs) {
+      const waitMs = Math.ceil(opts.minIntervalMs - elapsed);
+      logger.state("refill", "queued", "waiting_cooldown", {
+        convoId,
+        file: base,
+        waitMs,
+      });
+      await sleep(waitMs);
     }
 
-    log(
-      `SENDING refill #${st.refills + 1}/${opts.maxRefills} -> ${convoId} (${base})`
-    );
+    logger.state("refill", "ready", "sending", {
+      convoId,
+      file: base,
+      attempt: `${st.refills + 1}/${opts.maxRefills}`,
+    });
     const res = await sendMessageToTab(convoId, message, {
       port: opts.port,
       targetUrlOverride,
@@ -62,14 +77,20 @@ export function createRefillHandler({ opts, moveToFailed }) {
       waitTimeoutMs: opts.waitTimeoutMs,
       idleDebounceMs: opts.idleDebounceMs,
       pollMs: opts.pollMs,
+      logger,
     });
     st.refills += 1;
-    st.lastSentAt = Date.now();
+    st.lastSentMono = performance.now();
     st.seenNonces.add(nonce);
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-    log(
-      `OK ${convoId} refill #${st.refills} (clicked=${res.clicked}, busyNow=${res.busyNow})`
-    );
+    logger.state("refill", "sending", "ok", {
+      convoId,
+      file: base,
+      refillCount: st.refills,
+      strategy: res.strategy,
+      clicked: res.clicked,
+      busyNow: res.busyNow,
+    });
   }
 
   return { processRefillRequest };

@@ -2,21 +2,18 @@
 // Host-side watcher coordinator for Gemini Task sessions.
 // Combines:
 //   - Queue-driven turn refills (`refill-handler.mjs`)
-//   - On-demand & proactive GeminiConnector.exe restarts (`connector-manager.mjs`)
+//   - On-demand, proactive & external-respawn connector lifecycle (`connector-manager.mjs`)
+//   - Durable atomic state persistence (`connector-state.mjs`)
 //   - Shared CDP automation (`cdp-client.mjs`)
-//
-// Layout:
-//   <queueDir>/
-//     ├── sessions/<convoId>.json   # Active session registry {"convoId":"...","url":"..."}
-//     ├── <convoId>-<nonce>.json    # Requests: action="refill" (default) | "restart_connector"
-//     └── failed/                   # Quarantined failed/invalid requests
+//   - Structured stderr + rotating NDJSON logger (`logger.mjs`)
 //
 // Zero external dependencies (requires Node.js 22+ with global fetch & WebSocket).
 
 import fs from "node:fs";
 import path from "node:path";
-import { log, sleep } from "./cdp-client.mjs";
+import { sleep } from "./cdp-client.mjs";
 import { createConnectorManager } from "./connector-manager.mjs";
+import { createLogger, normalizeLevel } from "./logger.mjs";
 import { createRefillHandler } from "./refill-handler.mjs";
 
 const DEFAULT_GEMINI_LOG = path.join(
@@ -26,6 +23,34 @@ const DEFAULT_GEMINI_LOG = path.join(
   "logs",
   "gemini.log"
 );
+
+function printUsage(stream = process.stdout) {
+  stream.write(
+    [
+      "Usage: node refill-watcher.mjs [options]",
+      "  --dir <path>                        Queue directory (default: D:\\tmp\\gemini-refill-queue)",
+      "  --port <n>                          Brave CDP port (default: 9222)",
+      "  --max-refills <n>                   Max refills per convoId (default: 30)",
+      "  --min-interval <ms>                 Min interval between refills per convoId (default: 5000)",
+      "  --poll-ms <ms>                      Queue poll interval (default: 1000)",
+      "  --idle-debounce-ms <ms>             Tab idle debounce before refill send (default: 1500)",
+      "  --wait-timeout-ms <ms>              Max wait for tab idle (default: 180000)",
+      "  --connector-max-age-min <min>       Proactive bounce max age, 0=off (default: 30)",
+      "  --connector-idle-grace-ms <ms>      Max wait for conversations=0 before forced bounce (default: 300000)",
+      "  --connector-idle-debounce-ms <ms>   Min sustained conversations=0 before silent-timing kill (default: 30000)",
+      "  --connector-settle-ms <ms>          Post-respawn settle wait before wake delivery (default: 60000)",
+      "  --connector-cooldown-ms <ms>        Cooldown skipping repeat kill (default: 30000)",
+      "  --idle-wake-warn-threshold <n>      Warn after N consecutive idle wakes (default: 4)",
+      "  --gemini-log <path>                 Path to Gemini desktop app gemini.log",
+      "  --log-level <level>                 debug|info|warn|error|silent (default: info)",
+      "  -v, --verbose, --debug              Alias for --log-level debug",
+      "  -q, --quiet                         Alias for --log-level warn",
+      "  --log-file <path|none>              NDJSON log path (default: <dir>/watcher.log; 'none' disables)",
+      "  -h, --help                          Show this help message",
+      "",
+    ].join("\n")
+  );
+}
 
 function parseArgs(argv) {
   const opts = {
@@ -38,9 +63,13 @@ function parseArgs(argv) {
     waitTimeoutMs: 180000,
     connectorMaxAgeMin: 30,
     connectorIdleGraceMs: 300000,
+    connectorIdleDebounceMs: 30000,
     connectorSettleMs: 60000,
     connectorCooldownMs: 30000,
+    idleWakeWarnThreshold: 4,
     geminiLogPath: DEFAULT_GEMINI_LOG,
+    logLevel: "info",
+    logFile: null, // defaults to <dir>/watcher.log after parsing
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -50,22 +79,34 @@ function parseArgs(argv) {
       }
       return argv[++i];
     };
+    const nextNum = () => {
+      const raw = next();
+      const num = Number(raw);
+      if (!Number.isFinite(num) || num < 0) {
+        throw new Error(`Invalid non-negative number for ${a}: ${raw}`);
+      }
+      return num;
+    };
     if (a === "--dir") opts.dir = next();
-    else if (a === "--port") opts.port = Number(next());
-    else if (a === "--max-refills") opts.maxRefills = Number(next());
-    else if (a === "--min-interval") opts.minIntervalMs = Number(next());
-    else if (a === "--poll-ms") opts.pollMs = Number(next());
-    else if (a === "--idle-debounce-ms") opts.idleDebounceMs = Number(next());
-    else if (a === "--wait-timeout-ms") opts.waitTimeoutMs = Number(next());
-    else if (a === "--connector-max-age-min") opts.connectorMaxAgeMin = Number(next());
-    else if (a === "--connector-idle-grace-ms") opts.connectorIdleGraceMs = Number(next());
-    else if (a === "--connector-settle-ms") opts.connectorSettleMs = Number(next());
-    else if (a === "--connector-cooldown-ms") opts.connectorCooldownMs = Number(next());
+    else if (a === "--port") opts.port = nextNum();
+    else if (a === "--max-refills") opts.maxRefills = nextNum();
+    else if (a === "--min-interval") opts.minIntervalMs = nextNum();
+    else if (a === "--poll-ms") opts.pollMs = nextNum();
+    else if (a === "--idle-debounce-ms") opts.idleDebounceMs = nextNum();
+    else if (a === "--wait-timeout-ms") opts.waitTimeoutMs = nextNum();
+    else if (a === "--connector-max-age-min") opts.connectorMaxAgeMin = nextNum();
+    else if (a === "--connector-idle-grace-ms") opts.connectorIdleGraceMs = nextNum();
+    else if (a === "--connector-idle-debounce-ms") opts.connectorIdleDebounceMs = nextNum();
+    else if (a === "--connector-settle-ms") opts.connectorSettleMs = nextNum();
+    else if (a === "--connector-cooldown-ms") opts.connectorCooldownMs = nextNum();
+    else if (a === "--idle-wake-warn-threshold") opts.idleWakeWarnThreshold = nextNum();
     else if (a === "--gemini-log") opts.geminiLogPath = next();
+    else if (a === "--log-level") opts.logLevel = normalizeLevel(next());
+    else if (a === "-v" || a === "--verbose" || a === "--debug") opts.logLevel = "debug";
+    else if (a === "-q" || a === "--quiet") opts.logLevel = "warn";
+    else if (a === "--log-file") opts.logFile = next();
     else if (a === "--help" || a === "-h") {
-      console.log(
-        "Usage: node refill-watcher.mjs [--dir <path>] [--port 9222] [--max-refills 30] [--min-interval 5000] [--poll-ms 1000] [--idle-debounce-ms 1500] [--wait-timeout-ms 180000] [--connector-max-age-min 30] [--connector-idle-grace-ms 300000] [--connector-settle-ms 60000] [--connector-cooldown-ms 30000] [--gemini-log <path>]"
-      );
+      printUsage(process.stdout);
       process.exit(0);
     } else {
       throw new Error(`Unknown argument: ${a}`);
@@ -74,13 +115,29 @@ function parseArgs(argv) {
   return opts;
 }
 
-const opts = parseArgs(process.argv.slice(2));
+let opts;
+try {
+  opts = parseArgs(process.argv.slice(2));
+} catch (err) {
+  process.stderr.write(`Error: ${err.message}\n`);
+  printUsage(process.stderr);
+  process.exit(2);
+}
+
 const failedDir = path.join(opts.dir, "failed");
 const sessionsDir = path.join(opts.dir, "sessions");
 const lockPath = path.join(opts.dir, ".watcher.lock");
+const statePath = path.join(opts.dir, ".connector-state.json");
+const logFile = opts.logFile === null ? path.join(opts.dir, "watcher.log") : opts.logFile;
+
 fs.mkdirSync(opts.dir, { recursive: true });
 fs.mkdirSync(failedDir, { recursive: true });
 fs.mkdirSync(sessionsDir, { recursive: true });
+
+const logger = createLogger({
+  level: opts.logLevel,
+  logFile,
+});
 
 function isPidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -139,7 +196,7 @@ async function acquireInstanceLock(filePath) {
     try {
       fs.unlinkSync(filePath);
       if (existingPid !== null) {
-        log(`Removed stale lock from exited PID ${existingPid}`);
+        logger.info("lock", "Removed stale lock from exited PID", { pid: existingPid });
       }
     } catch {
       // Another instance removed or replaced it; retry.
@@ -163,10 +220,26 @@ function releaseInstanceLock(filePath) {
 const lockResult = await acquireInstanceLock(lockPath);
 if (!lockResult.ok) {
   const holder = lockResult.pid !== null ? `PID ${lockResult.pid}` : "another process";
-  log(`ABORT another watcher is already running for ${opts.dir} (${holder}, lock=${lockPath})`);
+  logger.error("lock", "ABORT another watcher is already running", {
+    dir: opts.dir,
+    holder,
+    lockPath,
+  });
   process.exit(1);
 }
 process.on("exit", () => releaseInstanceLock(lockPath));
+
+process.on("uncaughtException", (err) => {
+  logger.error("process", "Uncaught exception", { err });
+  process.exit(1);
+});
+
+process.on("unhandledRejection", (reason) => {
+  logger.error("process", "Unhandled promise rejection", {
+    err: reason instanceof Error ? reason : new Error(String(reason)),
+  });
+  process.exit(1);
+});
 
 function moveToFailed(filePath, reason) {
   const base = path.basename(filePath);
@@ -177,16 +250,22 @@ function moveToFailed(filePath, reason) {
     }
     fs.writeFileSync(`${dest}.err.txt`, `${reason}\n`, "utf8");
   } catch (err) {
-    log(`ERROR moving failed file ${base}: ${err.message}`);
+    logger.error("queue", "Failed moving bad request file", { file: base, err });
   }
-  log(`FAILED ${base} -> failed/${path.basename(dest)} (${reason})`);
+  logger.warn("queue", "FAILED request quarantined", {
+    file: base,
+    dest: `failed/${path.basename(dest)}`,
+    reason,
+  });
 }
 
-const refillHandler = createRefillHandler({ opts, moveToFailed });
+const refillHandler = createRefillHandler({ opts, moveToFailed, logger });
 const connectorManager = createConnectorManager({
   opts,
   sessionsDir,
+  statePath,
   moveToFailed,
+  logger,
 });
 
 const inFlightConvos = new Set();
@@ -197,7 +276,7 @@ function scanQueue() {
   try {
     entries = fs.readdirSync(opts.dir, { withFileTypes: true });
   } catch (err) {
-    log(`ERROR reading queue dir: ${err.message}`);
+    logger.error("queue", "Failed reading queue directory", { dir: opts.dir, err });
     return;
   }
 
@@ -278,31 +357,46 @@ function scanQueue() {
   }
 }
 
-log(`Watching queue: ${opts.dir} (sessions: ${sessionsDir})`);
-log(
-  `CDP port: ${opts.port} | maxRefills/convo: ${opts.maxRefills} | minInterval: ${opts.minIntervalMs}ms | idleDebounce: ${opts.idleDebounceMs}ms`
-);
-log(
-  `Connector bounce: maxAge=${opts.connectorMaxAgeMin}m (0=off) | idleGrace=${opts.connectorIdleGraceMs}ms | settle=${opts.connectorSettleMs}ms | cooldown=${opts.connectorCooldownMs}ms`
-);
+logger.info("watcher", "Started", {
+  pid: process.pid,
+  dir: opts.dir,
+  sessionsDir,
+  statePath,
+  logLevel: logger.level,
+  logFile: logger.logFile ?? "disabled",
+});
+logger.info("watcher", "Config", {
+  port: opts.port,
+  maxRefills: opts.maxRefills,
+  minIntervalMs: opts.minIntervalMs,
+  idleDebounceMs: opts.idleDebounceMs,
+  connectorMaxAgeMin: opts.connectorMaxAgeMin,
+  connectorIdleGraceMs: opts.connectorIdleGraceMs,
+  connectorIdleDebounceMs: opts.connectorIdleDebounceMs,
+  connectorSettleMs: opts.connectorSettleMs,
+  connectorCooldownMs: opts.connectorCooldownMs,
+  idleWakeWarnThreshold: opts.idleWakeWarnThreshold,
+});
 
 const queueTimer = setInterval(scanQueue, opts.pollMs);
 const connectorTimer = setInterval(() => {
   connectorManager.checkProactiveBounce().catch((err) => {
-    log(`WARN proactive bounce check failed: ${err.message}`);
+    logger.warn("connector", "Proactive bounce tick failed", { err });
   });
-}, 15000);
+}, 5000);
 
 scanQueue();
-connectorManager.checkProactiveBounce().catch(() => {});
+connectorManager.checkProactiveBounce().catch((err) => {
+  logger.warn("connector", "Initial proactive bounce check failed", { err });
+});
 
-function shutdown() {
+function shutdown(exitCode = 0) {
   clearInterval(queueTimer);
   clearInterval(connectorTimer);
   releaseInstanceLock(lockPath);
-  log("Watcher stopped.");
-  process.exit(0);
+  logger.info("watcher", "Stopped", { exitCode });
+  process.exit(exitCode);
 }
 
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+process.on("SIGINT", () => shutdown(130));
+process.on("SIGTERM", () => shutdown(0));

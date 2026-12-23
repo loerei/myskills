@@ -1,15 +1,14 @@
 // Shared Chrome DevTools Protocol (CDP) helpers for Gemini web tabs.
 // Zero external dependencies (Node.js 22+ built-in fetch & WebSocket).
 
+import { defaultLogger } from "./logger.mjs";
+
 export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function log(msg) {
-  const d = new Date();
-  const pad = (n) => String(n).padStart(2, "0");
-  const ts = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-  console.log(`[${ts}] ${msg}`);
+export function log(msg, fields) {
+  defaultLogger.info("cdp", msg, fields);
 }
 
 const convoLocks = new Map(); // convoId -> Promise chain
@@ -102,11 +101,20 @@ export async function listPageTargets(port) {
 
 export async function openCdp(
   convoId,
-  { port, targetUrlOverride, createIfMissing = true }
+  { port, targetUrlOverride, createIfMissing = true, logger = defaultLogger }
 ) {
   const targets = await listPageTargets(port);
-  let target = targets.find((t) => t.url.includes(convoId));
+  const matches = targets.filter((t) => t.url.includes(convoId));
+  let target = matches[0];
   let created = false;
+
+  if (matches.length > 1) {
+    logger.warn("cdp", "Multiple open tabs match convoId; picking first target", {
+      convoId,
+      tabCount: matches.length,
+      chosenTargetId: target?.id ?? "unknown",
+    });
+  }
 
   if (!target) {
     if (!createIfMissing) return null;
@@ -122,7 +130,7 @@ export async function openCdp(
     }
     target = await newRes.json();
     created = true;
-    log(`OPENED new tab for ${convoId}: ${newUrl}`);
+    logger.info("cdp", "OPENED new tab", { convoId, url: newUrl });
   }
 
   const ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -172,8 +180,8 @@ export async function openCdp(
 }
 
 export async function waitForInputReady(client, convoId, timeoutMs = 30000) {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
+  const startMono = performance.now();
+  while (performance.now() - startMono < timeoutMs) {
     const ready = await client.evalJs(
       `Boolean(document.querySelector('div[role="textbox"][contenteditable="true"]'))`
     );
@@ -190,18 +198,18 @@ export async function waitUntilIdle(
   convoId,
   { waitTimeoutMs = 180000, idleDebounceMs = 1500, pollMs = 1000 } = {}
 ) {
-  const start = Date.now();
-  let idleSince = null;
-  while (Date.now() - start < waitTimeoutMs) {
+  const startMono = performance.now();
+  let idleSinceMono = null;
+  while (performance.now() - startMono < waitTimeoutMs) {
     const busy = await client.evalJs(CHECK_BUSY_JS);
     if (!busy) {
-      if (idleSince === null) idleSince = Date.now();
-      if (Date.now() - idleSince >= idleDebounceMs) {
+      if (idleSinceMono === null) idleSinceMono = performance.now();
+      if (performance.now() - idleSinceMono >= idleDebounceMs) {
         return;
       }
       await sleep(Math.min(500, idleDebounceMs));
     } else {
-      idleSince = null;
+      idleSinceMono = null;
       await sleep(pollMs);
     }
   }
@@ -210,17 +218,32 @@ export async function waitUntilIdle(
   );
 }
 
+export function verifySendOutcome({ remaining, probe, busyNow, clicked, waitForIdle }) {
+  const stillContainsProbe = Boolean(remaining && probe && remaining.includes(probe));
+  if (stillContainsProbe) {
+    throw new Error(
+      `Message did not clear input box after send (clicked=${clicked}, busyNow=${busyNow}, remaining=${JSON.stringify(remaining.slice(0, 80))})`
+    );
+  }
+  if (waitForIdle && remaining && !busyNow) {
+    throw new Error(
+      `Message left unexpected text in input box after send (clicked=${clicked}, remaining=${JSON.stringify(remaining.slice(0, 80))})`
+    );
+  }
+}
+
 export async function isTabBusy(
   convoId,
   port,
-  { createIfMissing = false, targetUrlOverride } = {}
+  { createIfMissing = false, targetUrlOverride, logger = defaultLogger } = {}
 ) {
   const client = await openCdp(convoId, {
     port,
     targetUrlOverride,
     createIfMissing,
+    logger,
   });
-  if (!client) return { open: false, busy: false };
+  if (!client) return { open: false, busy: false, created: false };
   try {
     if (client.created) {
       await waitForInputReady(client, convoId);
@@ -228,7 +251,7 @@ export async function isTabBusy(
       await sleep(1500);
     }
     const busy = Boolean(await client.evalJs(CHECK_BUSY_JS));
-    return { open: true, busy };
+    return { open: true, busy, created: client.created };
   } finally {
     client.close();
   }
@@ -245,13 +268,20 @@ export async function sendMessageToTab(
     waitTimeoutMs = 180000,
     idleDebounceMs = 1500,
     pollMs = 1000,
+    logger = defaultLogger,
   }
 ) {
   return withConvoLock(convoId, async () => {
+    logger.debug("cdp", "STATE idle -> opening", {
+      convoId,
+      createIfMissing,
+      waitForIdle,
+    });
     const client = await openCdp(convoId, {
       port,
       targetUrlOverride,
       createIfMissing,
+      logger,
     });
     if (!client) {
       throw new Error(`No open page target matching convoId "${convoId}"`);
@@ -261,6 +291,7 @@ export async function sendMessageToTab(
         await waitForInputReady(client, convoId);
       }
       if (waitForIdle) {
+        logger.debug("cdp", "STATE opening -> waiting_idle", { convoId });
         await waitUntilIdle(client, convoId, {
           waitTimeoutMs,
           idleDebounceMs,
@@ -268,8 +299,10 @@ export async function sendMessageToTab(
         });
       }
 
+      const wasBusy = Boolean(await client.evalJs(CHECK_BUSY_JS));
       const probe = message.slice(0, Math.min(20, message.length));
       const hasProbe = (txt) => Boolean(txt && txt.includes(probe));
+      let strategy = "input_insertText";
 
       // Keep the tab emulated as focused so Lexical processes input while running in background.
       let focusEmulated = false;
@@ -289,6 +322,8 @@ export async function sendMessageToTab(
           await sleep(100);
         };
 
+        logger.debug("cdp", "STATE ready -> inserting", { convoId, wasBusy });
+
         // Strategy 1: CDP Input.insertText
         await tryFocus();
         await client.send("Input.insertText", { text: message });
@@ -297,15 +332,19 @@ export async function sendMessageToTab(
 
         // Strategy 2: execCommand('insertText') fallback (works around dropped CDP input on hidden Lexical tabs)
         if (!hasProbe(inserted)) {
+          strategy = "execCommand";
           await tryFocus();
-          await client.evalJs(`document.execCommand('insertText', false, ${JSON.stringify(message)})`);
+          await client.evalJs(
+            `document.execCommand('insertText', false, ${JSON.stringify(message)})`
+          );
           await sleep(300);
           inserted = await client.evalJs(READ_INPUT_JS);
         }
 
         // Strategy 3: Last-resort bringToFront + Input.insertText
         if (!hasProbe(inserted)) {
-          log(`WARN falling back to Page.bringToFront for ${convoId}`);
+          strategy = "bringToFront_insertText";
+          logger.warn("cdp", "Falling back to Page.bringToFront", { convoId });
           await client.send("Page.bringToFront");
           await sleep(150);
           await tryFocus();
@@ -316,7 +355,7 @@ export async function sendMessageToTab(
 
         if (!hasProbe(inserted)) {
           throw new Error(
-            `Input verification failed after insertText (got: ${JSON.stringify(inserted)})`
+            `Input verification failed after ${strategy} (got: ${JSON.stringify(inserted)})`
           );
         }
       } finally {
@@ -327,7 +366,8 @@ export async function sendMessageToTab(
         }
       }
 
-      const clicked = await client.evalJs(CLICK_SEND_JS);
+      logger.debug("cdp", "STATE inserting -> submitting", { convoId, strategy });
+      const clicked = Boolean(await client.evalJs(CLICK_SEND_JS));
       if (!clicked) {
         await client.send("Input.dispatchKeyEvent", {
           type: "keyDown",
@@ -347,13 +387,19 @@ export async function sendMessageToTab(
 
       await sleep(800);
       const remaining = await client.evalJs(READ_INPUT_JS);
-      const busyNow = await client.evalJs(CHECK_BUSY_JS);
-      if (waitForIdle && remaining && !busyNow) {
-        throw new Error(
-          `Message did not clear input box after send (remaining: ${JSON.stringify(remaining)})`
-        );
-      }
-      return { clicked, busyNow };
+      const busyNow = Boolean(await client.evalJs(CHECK_BUSY_JS));
+
+      // Always verify the message actually left the input box (even when waitForIdle is false).
+      verifySendOutcome({ remaining, probe, busyNow, clicked, waitForIdle });
+
+      logger.debug("cdp", "STATE submitting -> verified", {
+        convoId,
+        strategy,
+        clicked,
+        wasBusy,
+        busyNow,
+      });
+      return { clicked, busyNow, wasBusy, strategy, created: client.created };
     } finally {
       client.close();
     }
