@@ -7,6 +7,7 @@
 //   {
 //     "convoId": "<gemini-conversation-id>",
 //     "nonce": "<unique-request-id>",
+//     "url": "https://gemini.google.com/u/0/app/<gemini-conversation-id>", // optional, used only if no tab is open
 //     "message": "Refilled. Read host/State.md, re-read the Host guides, and continue." // optional
 //   }
 //
@@ -98,17 +99,29 @@ function moveToFailed(filePath, reason) {
   log(`FAILED ${base} -> failed/${path.basename(dest)} (${reason})`);
 }
 
-async function openCdp(convoId) {
+async function openCdp(convoId, targetUrlOverride) {
   const listRes = await fetch(`http://127.0.0.1:${opts.port}/json/list`);
   if (!listRes.ok) {
     throw new Error(`CDP /json/list returned HTTP ${listRes.status}`);
   }
   const targets = await listRes.json();
-  const target = targets.find(
+  let target = targets.find(
     (t) => t.type === "page" && typeof t.url === "string" && t.url.includes(convoId)
   );
+  let created = false;
   if (!target) {
-    throw new Error(`No open page target matching convoId "${convoId}"`);
+    const newUrl =
+      targetUrlOverride || `https://gemini.google.com/u/0/app/${encodeURIComponent(convoId)}`;
+    const newRes = await fetch(
+      `http://127.0.0.1:${opts.port}/json/new?${encodeURIComponent(newUrl)}`,
+      { method: "PUT" }
+    );
+    if (!newRes.ok) {
+      throw new Error(`CDP /json/new returned HTTP ${newRes.status} for ${newUrl}`);
+    }
+    target = await newRes.json();
+    created = true;
+    log(`OPENED new tab for ${convoId}: ${newUrl}`);
   }
 
   const ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -152,7 +165,7 @@ async function openCdp(convoId) {
     return res.result?.value;
   }
 
-  return { target, send, evalJs, close: () => ws.close() };
+  return { target, created, send, evalJs, close: () => ws.close() };
 }
 
 // Language-agnostic busy check:
@@ -233,9 +246,26 @@ async function waitUntilIdle(client, convoId) {
   );
 }
 
-async function sendRefill(convoId, message) {
-  const client = await openCdp(convoId);
+async function waitForInputReady(client, convoId, timeoutMs = 30000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const ready = await client.evalJs(
+      `Boolean(document.querySelector('div[role="textbox"][contenteditable="true"]'))`
+    );
+    if (ready) return;
+    await sleep(500);
+  }
+  throw new Error(
+    `Timed out after ${timeoutMs}ms waiting for input box on tab "${convoId}"`
+  );
+}
+
+async function sendRefill(convoId, message, targetUrlOverride) {
+  const client = await openCdp(convoId, targetUrlOverride);
   try {
+    if (client.created) {
+      await waitForInputReady(client, convoId);
+    }
     await waitUntilIdle(client, convoId);
 
     const focused = await client.evalJs(FOCUS_AND_SELECT_INPUT_JS);
@@ -308,8 +338,12 @@ async function processRequest(filePath, payload) {
     await sleep(opts.minIntervalMs - elapsed);
   }
 
+  const targetUrlOverride =
+    typeof payload.url === "string" && payload.url.trim().startsWith("http")
+      ? payload.url.trim()
+      : undefined;
   log(`SENDING refill #${st.refills + 1}/${opts.maxRefills} -> ${convoId} (${base})`);
-  const res = await sendRefill(convoId, message);
+  const res = await sendRefill(convoId, message, targetUrlOverride);
   st.refills += 1;
   st.lastSentAt = Date.now();
   st.seenNonces.add(nonce);
