@@ -11,7 +11,7 @@ set "LOG_LEVEL=%~3"
 if "%LOG_LEVEL%"=="" set "LOG_LEVEL=info"
 
 set "RESTART_MODE=%~4"
-if "%RESTART_MODE%"=="" set "RESTART_MODE=app"
+if "%RESTART_MODE%"=="" set "RESTART_MODE=connector"
 
 set "LOG_FILE=%QUEUE_DIR%\watcher.log"
 set "STATE_FILE=%QUEUE_DIR%\.connector-state.json"

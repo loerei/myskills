@@ -1,5 +1,5 @@
 // Manages Gemini Desktop / GeminiConnector.exe lifecycle with guaranteed wake delivery:
-// 1. Supports `--restart-mode <app|connector>` (default: `app`):
+// 1. Supports `--restart-mode <app|connector>` (default: `connector`):
 //    - `app`: kills Gemini.exe process tree and relaunches via Squirrel stub (`%LOCALAPPDATA%\Google\Gemini\Gemini.exe`),
 //      resetting both Electron webview stream state and GeminiConnector.exe. Tracks Gemini.exe age for proactive bounce.
 //    - `connector`: kills only GeminiConnector.exe and lets Gemini.exe respawn it. Tracks GeminiConnector.exe age.
@@ -32,7 +32,7 @@ export const RESTART_WAKE_MESSAGE =
 
 export const CONNECTOR_PROCESS_NAME = "GeminiConnector.exe";
 export const GEMINI_APP_PROCESS_NAME = "Gemini.exe";
-export const DEFAULT_RESTART_MODE = "app";
+export const DEFAULT_RESTART_MODE = "connector";
 
 const RETRY_BACKOFF_MS = [5000, 15000, 30000, 60000];
 const DEFAULT_IDLE_DEBOUNCE_MS = 30000;

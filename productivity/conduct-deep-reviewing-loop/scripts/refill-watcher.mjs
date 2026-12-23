@@ -40,7 +40,7 @@ function printUsage(stream = process.stdout) {
       "  --poll-ms <ms>                      Queue poll interval (default: 1000)",
       "  --idle-debounce-ms <ms>             Tab idle debounce before refill send (default: 1500)",
       "  --wait-timeout-ms <ms>              Max wait for tab idle (default: 180000)",
-      "  --restart-mode <app|connector>      Restart full Gemini.exe or connector sidecar only (default: app)",
+      "  --restart-mode <app|connector>      Restart full Gemini.exe or connector sidecar only (default: connector)",
       "  --gemini-app <path>                 Path to Gemini desktop launcher stub (default: %LOCALAPPDATA%\\Google\\Gemini\\Gemini.exe)",
       "  --connector-health-timeout-ms <ms>  Wait for respawn + pipe_connected (default: 45000 app / 30000 connector)",
       "  --connector-max-age-min <min>       Proactive bounce max age, 0=off (default: 30)",
