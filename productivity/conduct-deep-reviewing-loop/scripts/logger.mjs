@@ -59,6 +59,16 @@ export function redactValue(value, depth = 0) {
   return value;
 }
 
+function isSerializedError(v) {
+  return (
+    Boolean(v) &&
+    typeof v === "object" &&
+    !Array.isArray(v) &&
+    typeof v.message === "string" &&
+    ("stack" in v || "name" in v)
+  );
+}
+
 function formatFields(fields) {
   if (!fields || typeof fields !== "object") return "";
   const parts = [];
@@ -68,9 +78,12 @@ function formatFields(fields) {
       parts.push(`${k}=null`);
     } else if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
       parts.push(`${k}=${typeof v === "string" && /\s/.test(v) ? JSON.stringify(v) : v}`);
-    } else if (v instanceof Error) {
-      const cause = v.cause instanceof Error ? v.cause.message : v.cause;
-      parts.push(`err=${JSON.stringify(v.message)}`);
+    } else if (v instanceof Error || isSerializedError(v)) {
+      const cause =
+        v.cause && typeof v.cause === "object" && "message" in v.cause
+          ? v.cause.message
+          : v.cause;
+      parts.push(`${k}=${JSON.stringify(v.message)}`);
       if (v.code) parts.push(`code=${v.code}`);
       if (cause !== undefined) parts.push(`cause=${JSON.stringify(String(cause))}`);
     } else {
@@ -153,7 +166,7 @@ export function createLogger({
     const consoleLine = `[${formatLocalTimestamp(now)}] [${levelLabel}] ${tag}${msg}${suffix}`;
     try {
       stream.write(`${consoleLine}\n`);
-      if (lvl === "debug" && safeFields?.err?.stack) {
+      if (minRank <= LEVEL_RANK.debug && safeFields?.err?.stack) {
         stream.write(`${safeFields.err.stack}\n`);
       }
     } catch {
