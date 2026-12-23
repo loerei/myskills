@@ -146,8 +146,8 @@ export function createLogger({
     const now = new Date();
     const safeFields = fields ? redactValue(fields) : undefined;
 
-    // Persist info+ (and debug when debug level is active) to NDJSON sink.
-    if (resolvedLogFile && (rank >= LEVEL_RANK.info || rank >= minRank)) {
+    // Always persist debug+ records to the rotating NDJSON sink (unless logFile is disabled).
+    if (resolvedLogFile) {
       const record = {
         ts: now.toISOString(),
         level: lvl,
