@@ -24,7 +24,7 @@ export const CONNECTOR_PROCESS_NAME = "GeminiConnector.exe";
 async function getConnectorProcess() {
   try {
     const psCmd =
-      "Get-CimInstance Win32_Process -Filter \"Name='GeminiConnector.exe'\" | Select-Object -First 1 ProcessId, @{Name='CreatedMs';Expression={[DateTimeOffset]$_.CreationDate | ForEach-Object {$_.ToUnixTimeMilliseconds()}}} | ConvertTo-Json -Compress";
+      "$all = @(Get-CimInstance Win32_Process -Filter \"Name='GeminiConnector.exe'\"); $pids = @($all | ForEach-Object { $_.ProcessId }); $main = $all | Where-Object { $pids -notcontains $_.ParentProcessId -and $_.CommandLine -notmatch '--file_worker' } | Sort-Object CreationDate | Select-Object -First 1 ProcessId, @{Name='CreatedMs';Expression={[DateTimeOffset]$_.CreationDate | ForEach-Object {$_.ToUnixTimeMilliseconds()}}}; if ($main) { $main | ConvertTo-Json -Compress }";
     const { stdout } = await execFileAsync(
       "powershell.exe",
       ["-NoProfile", "-Command", psCmd],
@@ -315,7 +315,12 @@ export function createConnectorManager({ opts, sessionsDir, moveToFailed }) {
       const ageMs = Date.now() - proc.createdMs;
       const maxAgeMs = opts.connectorMaxAgeMin * 60 * 1000;
       if (ageMs < maxAgeMs) {
-        ageExceededSince = null;
+        if (ageExceededSince !== null) {
+          log(
+            `CONNECTOR AGE reset (pid=${proc.pid}, age=${Math.round(ageMs / 60000)}m)`
+          );
+          ageExceededSince = null;
+        }
         return;
       }
 

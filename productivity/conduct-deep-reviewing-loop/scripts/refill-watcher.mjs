@@ -15,7 +15,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { log } from "./cdp-client.mjs";
+import { log, sleep } from "./cdp-client.mjs";
 import { createConnectorManager } from "./connector-manager.mjs";
 import { createRefillHandler } from "./refill-handler.mjs";
 
@@ -77,9 +77,96 @@ function parseArgs(argv) {
 const opts = parseArgs(process.argv.slice(2));
 const failedDir = path.join(opts.dir, "failed");
 const sessionsDir = path.join(opts.dir, "sessions");
+const lockPath = path.join(opts.dir, ".watcher.lock");
 fs.mkdirSync(opts.dir, { recursive: true });
 fs.mkdirSync(failedDir, { recursive: true });
 fs.mkdirSync(sessionsDir, { recursive: true });
+
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+}
+
+async function acquireInstanceLock(filePath) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const fd = fs.openSync(filePath, "wx");
+      try {
+        fs.writeFileSync(
+          fd,
+          `${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() })}\n`,
+          "utf8"
+        );
+      } finally {
+        fs.closeSync(fd);
+      }
+      return { ok: true };
+    } catch (err) {
+      if (err?.code !== "EEXIST") throw err;
+    }
+
+    let raw = "";
+    let ageMs = 0;
+    try {
+      raw = fs.readFileSync(filePath, "utf8");
+      ageMs = Date.now() - fs.statSync(filePath).mtimeMs;
+    } catch {
+      continue;
+    }
+
+    let existingPid = null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (Number.isInteger(parsed?.pid) && parsed.pid > 0) {
+        existingPid = parsed.pid;
+      }
+    } catch {
+      if (ageMs < 2000) {
+        await sleep(100);
+        continue;
+      }
+    }
+
+    if (existingPid !== null && isPidAlive(existingPid)) {
+      return { ok: false, pid: existingPid };
+    }
+
+    try {
+      fs.unlinkSync(filePath);
+      if (existingPid !== null) {
+        log(`Removed stale lock from exited PID ${existingPid}`);
+      }
+    } catch {
+      // Another instance removed or replaced it; retry.
+    }
+  }
+  return { ok: false, pid: null };
+}
+
+function releaseInstanceLock(filePath) {
+  try {
+    const raw = fs.readFileSync(filePath, "utf8");
+    const parsed = JSON.parse(raw);
+    if (parsed?.pid === process.pid) {
+      fs.unlinkSync(filePath);
+    }
+  } catch {
+    // Ignore missing or concurrently replaced lock.
+  }
+}
+
+const lockResult = await acquireInstanceLock(lockPath);
+if (!lockResult.ok) {
+  const holder = lockResult.pid !== null ? `PID ${lockResult.pid}` : "another process";
+  log(`ABORT another watcher is already running for ${opts.dir} (${holder}, lock=${lockPath})`);
+  process.exit(1);
+}
+process.on("exit", () => releaseInstanceLock(lockPath));
 
 function moveToFailed(filePath, reason) {
   const base = path.basename(filePath);
@@ -209,9 +296,13 @@ const connectorTimer = setInterval(() => {
 scanQueue();
 connectorManager.checkProactiveBounce().catch(() => {});
 
-process.on("SIGINT", () => {
+function shutdown() {
   clearInterval(queueTimer);
   clearInterval(connectorTimer);
+  releaseInstanceLock(lockPath);
   log("Watcher stopped.");
   process.exit(0);
-});
+}
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
