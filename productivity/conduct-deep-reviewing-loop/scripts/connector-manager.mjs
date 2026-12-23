@@ -40,6 +40,7 @@ const DEFAULT_CONNECTOR_HEALTH_TIMEOUT_MS = 30000;
 const DEFAULT_APP_HEALTH_TIMEOUT_MS = 45000;
 const DEFAULT_APP_RELAUNCH_DELAY_MS = 1500;
 const DEFAULT_IDLE_WAKE_WARN_THRESHOLD = 4;
+const DEFAULT_MAX_UNACKED_WAKES = 5;
 
 export function normalizeRestartMode(raw) {
   const mode = String(raw ?? DEFAULT_RESTART_MODE).trim().toLowerCase();
@@ -216,6 +217,10 @@ function loadRegisteredSessions(sessionsDir, logger) {
             typeof data.url === "string" && data.url.trim().startsWith("http")
               ? data.url.trim()
               : defaultUrlForConvo(convoId),
+          lastAckAt:
+            typeof data.lastAckAt === "string" && data.lastAckAt.trim()
+              ? data.lastAckAt.trim()
+              : null,
         });
       } else {
         logger.warn("sessions", "Skipping session file missing convoId", {
@@ -283,6 +288,7 @@ export function createConnectorManager({
   const preKillWarnWaitMs = opts.connectorPreKillWarnWaitMs ?? 10000;
   const idleWakeWarnThreshold =
     opts.idleWakeWarnThreshold ?? DEFAULT_IDLE_WAKE_WARN_THRESHOLD;
+  const maxUnackedWakes = opts.maxUnackedWakes ?? DEFAULT_MAX_UNACKED_WAKES;
 
   const resolvedStatePath =
     statePath || path.join(path.dirname(sessionsDir), ".connector-state.json");
@@ -325,6 +331,88 @@ export function createConnectorManager({
       seenRestartNonces.set(convoId, set);
     }
     set.add(nonce);
+  }
+
+  function syncAckFromSession(session) {
+    if (maxUnackedWakes <= 0) return;
+    if (!session.lastAckAt) return;
+    const current = stateStore.getWakeBudget(session.convoId);
+    if (current?.lastSeenAck === session.lastAckAt) return;
+    const wasModified =
+      current && (current.remaining < maxUnackedWakes || current.paused);
+    stateStore.setWakeBudget(session.convoId, {
+      remaining: maxUnackedWakes,
+      lastSeenAck: session.lastAckAt,
+      paused: false,
+      lastWakeAtUtc: current?.lastWakeAtUtc ?? null,
+    });
+    stateStore.setConsecutiveIdleWakes(session.convoId, 0);
+    if (wasModified) {
+      logger.info("connector", "WAKE_BUDGET_RESET", {
+        convoId: session.convoId,
+        reason: "session_ack",
+        remaining: maxUnackedWakes,
+        lastAckAt: session.lastAckAt,
+      });
+    }
+  }
+
+  function isWakePaused(convoId) {
+    if (maxUnackedWakes <= 0) return false;
+    return stateStore.getWakeBudget(convoId)?.paused === true;
+  }
+
+  function recordLocalActivity(convoId, reason = "local_request") {
+    if (maxUnackedWakes <= 0) return;
+    const current = stateStore.getWakeBudget(convoId);
+    const shouldLog =
+      !current || current.remaining < maxUnackedWakes || current.paused;
+    stateStore.setWakeBudget(convoId, {
+      remaining: maxUnackedWakes,
+      lastSeenAck: current?.lastSeenAck ?? null,
+      paused: false,
+      lastWakeAtUtc: current?.lastWakeAtUtc ?? null,
+    });
+    stateStore.setConsecutiveIdleWakes(convoId, 0);
+    stateStore.save();
+    if (shouldLog) {
+      logger.info("connector", "WAKE_BUDGET_RESET", {
+        convoId,
+        reason,
+        remaining: maxUnackedWakes,
+      });
+    }
+  }
+
+  function consumeWakeBudget(convoId) {
+    if (maxUnackedWakes <= 0) return;
+    const current = stateStore.getWakeBudget(convoId);
+    const prevRemaining =
+      Number.isInteger(current?.remaining) && current.remaining >= 0
+        ? current.remaining
+        : maxUnackedWakes;
+    const nextRemaining = Math.max(0, prevRemaining - 1);
+    const paused = nextRemaining <= 0;
+    stateStore.setWakeBudget(convoId, {
+      remaining: nextRemaining,
+      lastSeenAck: current?.lastSeenAck ?? null,
+      paused,
+      lastWakeAtUtc: new Date().toISOString(),
+    });
+    if (paused) {
+      logger.error("connector", "WAKE_BUDGET_EXHAUSTED", {
+        convoId,
+        remaining: 0,
+        maxUnackedWakes,
+        action: "paused; awaiting manual fix, lastAckAt update, or new local request",
+      });
+    } else {
+      logger.info("connector", "WAKE_BUDGET_DECREMENT", {
+        convoId,
+        remaining: nextRemaining,
+        maxUnackedWakes,
+      });
+    }
   }
 
   // Rehydrate monotonic retry timers for entries persisted before a watcher restart.
@@ -418,12 +506,30 @@ export function createConnectorManager({
           bounceId,
         });
         stateStore.removePending(existing.convoId);
+        stateStore.deleteWakeBudget(existing.convoId);
         nextAttemptMonoByConvo.delete(existing.convoId);
       }
     }
 
-    // Ensure EVERY currently registered session (including newly added ones) is notified.
+    // Also prune wakeBudget entries for sessions no longer registered on disk.
+    for (const convoId of Object.keys(stateStore.getState().wakeBudget || {})) {
+      if (!registeredById.has(convoId)) {
+        stateStore.deleteWakeBudget(convoId);
+      }
+    }
+
+    // Sync agent ack timestamps, then enqueue every non-paused registered session.
     for (const s of registered) {
+      syncAckFromSession(s);
+      if (isWakePaused(s.convoId)) {
+        logger.info("connector", "SKIP paused session (wake budget exhausted)", {
+          convoId: s.convoId,
+          bounceId,
+        });
+        stateStore.removePending(s.convoId);
+        nextAttemptMonoByConvo.delete(s.convoId);
+        continue;
+      }
       upsertPendingEntry({
         convoId: s.convoId,
         url: s.url,
@@ -513,6 +619,11 @@ export function createConnectorManager({
               fs.unlinkSync(entry.onDemandFile);
             }
 
+            // Only generic restart wakes consume the unacked-wake budget (never on-demand replies).
+            if (!entry.onDemandFile) {
+              consumeWakeBudget(entry.convoId);
+            }
+
             // Track consecutive idle wakes to warn operator about potentially stale registrations.
             if (!res.wasBusy) {
               const count = stateStore.getConsecutiveIdleWakes(entry.convoId) + 1;
@@ -580,6 +691,14 @@ export function createConnectorManager({
 
     await Promise.allSettled(
       registered.map(async (s) => {
+        syncAckFromSession(s);
+        if (isWakePaused(s.convoId)) {
+          logger.info("connector", "SKIP pre-kill warning for paused session (wake budget exhausted)", {
+            convoId: s.convoId,
+            bounceId,
+          });
+          return;
+        }
         let status;
         try {
           status = await checkTabBusy(s.convoId, opts.port, {
@@ -1003,6 +1122,7 @@ export function createConnectorManager({
     enqueueRestartRequest,
     checkProactiveBounce,
     drainPendingWakes,
+    recordLocalActivity,
     getPhase: () => phase,
     getStateStore: () => stateStore,
   };

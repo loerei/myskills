@@ -49,6 +49,7 @@ function printUsage(stream = process.stdout) {
       "  --connector-settle-ms <ms>          Post-respawn settle wait before wake delivery (default: 60000)",
       "  --connector-cooldown-ms <ms>        Cooldown skipping repeat kill (default: 30000)",
       "  --idle-wake-warn-threshold <n>      Warn after N consecutive idle wakes (default: 4)",
+      "  --max-unacked-wakes <n>             Pause wakes after N unacked restart wakes, 0=unlimited (default: 5)",
       "  --gemini-log <path>                 Path to Gemini desktop app gemini.log",
       "  --log-level <level>                 debug|info|warn|error|silent (default: info)",
       "  -v, --verbose, --debug              Alias for --log-level debug",
@@ -78,6 +79,7 @@ function parseArgs(argv) {
     connectorSettleMs: 60000,
     connectorCooldownMs: 30000,
     idleWakeWarnThreshold: 4,
+    maxUnackedWakes: 5,
     geminiLogPath: DEFAULT_GEMINI_LOG,
     logLevel: "info",
     logFile: null, // defaults to <dir>/watcher.log after parsing
@@ -114,6 +116,7 @@ function parseArgs(argv) {
     else if (a === "--connector-settle-ms") opts.connectorSettleMs = nextNum();
     else if (a === "--connector-cooldown-ms") opts.connectorCooldownMs = nextNum();
     else if (a === "--idle-wake-warn-threshold") opts.idleWakeWarnThreshold = nextNum();
+    else if (a === "--max-unacked-wakes") opts.maxUnackedWakes = nextNum();
     else if (a === "--gemini-log") opts.geminiLogPath = next();
     else if (a === "--log-level") opts.logLevel = normalizeLevel(next());
     else if (a === "-v" || a === "--verbose" || a === "--debug") opts.logLevel = "debug";
@@ -342,6 +345,7 @@ function scanQueue() {
       typeof payload.action === "string" ? payload.action.trim() : "refill";
 
     if (action === "restart_connector") {
+      connectorManager.recordLocalActivity(convoId, "restart_request");
       inFlightFiles.add(filePath);
       connectorManager
         .enqueueRestartRequest(filePath, { ...payload, convoId, nonce })
@@ -361,6 +365,7 @@ function scanQueue() {
 
     inFlightFiles.add(filePath);
     inFlightConvos.add(convoId);
+    connectorManager.recordLocalActivity(convoId, "refill_request");
     refillHandler
       .processRefillRequest(filePath, { ...payload, convoId, nonce })
       .catch((err) => moveToFailed(filePath, err.message))
@@ -392,6 +397,7 @@ logger.info("watcher", "Config", {
   connectorSettleMs: opts.connectorSettleMs,
   connectorCooldownMs: opts.connectorCooldownMs,
   idleWakeWarnThreshold: opts.idleWakeWarnThreshold,
+  maxUnackedWakes: opts.maxUnackedWakes,
 });
 
 const queueTimer = setInterval(scanQueue, opts.pollMs);

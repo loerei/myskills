@@ -15,6 +15,7 @@ function createEmptyState() {
     lastBounceAtUtc: null,
     pendingWake: {},
     consecutiveIdleWakes: {},
+    wakeBudget: {},
   };
 }
 
@@ -104,6 +105,9 @@ export function createConnectorStateStore(statePath, logger) {
     const consecutiveIdleWakes = isPlainObject(parsed.consecutiveIdleWakes)
       ? { ...parsed.consecutiveIdleWakes }
       : {};
+    const wakeBudget = isPlainObject(parsed.wakeBudget)
+      ? { ...parsed.wakeBudget }
+      : {};
 
     return {
       schemaVersion: CONNECTOR_STATE_SCHEMA_VERSION,
@@ -115,6 +119,7 @@ export function createConnectorStateStore(statePath, logger) {
         typeof parsed.lastBounceAtUtc === "string" ? parsed.lastBounceAtUtc : null,
       pendingWake,
       consecutiveIdleWakes,
+      wakeBudget,
     };
   }
 
@@ -164,6 +169,16 @@ export function createConnectorStateStore(statePath, logger) {
       } else {
         state.consecutiveIdleWakes[convoId] = count;
       }
+    },
+    getWakeBudget(convoId) {
+      const b = state.wakeBudget[convoId];
+      return isPlainObject(b) ? b : null;
+    },
+    setWakeBudget(convoId, entry) {
+      state.wakeBudget[convoId] = entry;
+    },
+    deleteWakeBudget(convoId) {
+      delete state.wakeBudget[convoId];
     },
   };
 }
