@@ -208,10 +208,23 @@ export async function waitUntilIdle(
   );
 }
 
-export async function isTabBusy(convoId, port) {
-  const client = await openCdp(convoId, { port, createIfMissing: false });
+export async function isTabBusy(
+  convoId,
+  port,
+  { createIfMissing = false, targetUrlOverride } = {}
+) {
+  const client = await openCdp(convoId, {
+    port,
+    targetUrlOverride,
+    createIfMissing,
+  });
   if (!client) return { open: false, busy: false };
   try {
+    if (client.created) {
+      await waitForInputReady(client, convoId);
+      // Give the newly opened Gemini tab a moment to hydrate turn/stop state.
+      await sleep(1500);
+    }
     const busy = Boolean(await client.evalJs(CHECK_BUSY_JS));
     return { open: true, busy };
   } finally {

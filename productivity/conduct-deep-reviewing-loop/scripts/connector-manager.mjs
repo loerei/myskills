@@ -183,7 +183,10 @@ export function createConnectorManager({ opts, sessionsDir, moveToFailed }) {
       const registered = loadRegisteredSessions(sessionsDir);
       const checks = await Promise.allSettled(
         registered.map(async (s) => {
-          const status = await isTabBusy(s.convoId, opts.port);
+          const status = await isTabBusy(s.convoId, opts.port, {
+            createIfMissing: true,
+            targetUrlOverride: s.url,
+          });
           return { ...s, ...status };
         })
       );
