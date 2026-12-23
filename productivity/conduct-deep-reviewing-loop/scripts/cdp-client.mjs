@@ -46,9 +46,18 @@ const FOCUS_AND_SELECT_INPUT_JS = `(() => {
   box.focus();
   const sel = window.getSelection();
   const range = document.createRange();
-  range.selectNodeContents(box);
+  const hasContent = (box.innerText || '').trim().length > 0;
+  if (hasContent) {
+    range.selectNodeContents(box);
+  } else {
+    // Lexical expects the caret inside the paragraph node rather than selecting <p><br></p>.
+    const target = box.querySelector('p') || box;
+    range.setStart(target, 0);
+    range.collapse(true);
+  }
   sel.removeAllRanges();
   sel.addRange(range);
+  document.dispatchEvent(new Event('selectionchange'));
   return true;
 })()`;
 
@@ -244,20 +253,63 @@ export async function sendMessageToTab(
         });
       }
 
-      const focused = await client.evalJs(FOCUS_AND_SELECT_INPUT_JS);
-      if (!focused) {
-        throw new Error('Could not find div[role="textbox"][contenteditable="true"]');
+      const probe = message.slice(0, Math.min(20, message.length));
+      const hasProbe = (txt) => Boolean(txt && txt.includes(probe));
+
+      // Keep the tab emulated as focused so Lexical processes input while running in background.
+      let focusEmulated = false;
+      try {
+        await client.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+        focusEmulated = true;
+      } catch {
+        // Older/unsupported targets proceed without focus emulation.
       }
 
-      await client.send("Input.insertText", { text: message });
-      await sleep(300);
+      try {
+        const tryFocus = async () => {
+          const ok = await client.evalJs(FOCUS_AND_SELECT_INPUT_JS);
+          if (!ok) {
+            throw new Error('Could not find div[role="textbox"][contenteditable="true"]');
+          }
+          await sleep(100);
+        };
 
-      const inserted = await client.evalJs(READ_INPUT_JS);
-      const probe = message.slice(0, Math.min(20, message.length));
-      if (!inserted || !inserted.includes(probe)) {
-        throw new Error(
-          `Input verification failed after insertText (got: ${JSON.stringify(inserted)})`
-        );
+        // Strategy 1: CDP Input.insertText
+        await tryFocus();
+        await client.send("Input.insertText", { text: message });
+        await sleep(300);
+        let inserted = await client.evalJs(READ_INPUT_JS);
+
+        // Strategy 2: execCommand('insertText') fallback (works around dropped CDP input on hidden Lexical tabs)
+        if (!hasProbe(inserted)) {
+          await tryFocus();
+          await client.evalJs(`document.execCommand('insertText', false, ${JSON.stringify(message)})`);
+          await sleep(300);
+          inserted = await client.evalJs(READ_INPUT_JS);
+        }
+
+        // Strategy 3: Last-resort bringToFront + Input.insertText
+        if (!hasProbe(inserted)) {
+          log(`WARN falling back to Page.bringToFront for ${convoId}`);
+          await client.send("Page.bringToFront");
+          await sleep(150);
+          await tryFocus();
+          await client.send("Input.insertText", { text: message });
+          await sleep(300);
+          inserted = await client.evalJs(READ_INPUT_JS);
+        }
+
+        if (!hasProbe(inserted)) {
+          throw new Error(
+            `Input verification failed after insertText (got: ${JSON.stringify(inserted)})`
+          );
+        }
+      } finally {
+        if (focusEmulated) {
+          await client
+            .send("Emulation.setFocusEmulationEnabled", { enabled: false })
+            .catch(() => {});
+        }
       }
 
       const clicked = await client.evalJs(CLICK_SEND_JS);
