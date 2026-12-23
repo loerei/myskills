@@ -12,7 +12,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { sleep } from "./cdp-client.mjs";
-import { createConnectorManager } from "./connector-manager.mjs";
+import {
+  createConnectorManager,
+  DEFAULT_RESTART_MODE,
+  defaultGeminiAppPath,
+  normalizeRestartMode,
+} from "./connector-manager.mjs";
 import { createLogger, normalizeLevel } from "./logger.mjs";
 import { createRefillHandler } from "./refill-handler.mjs";
 
@@ -35,6 +40,9 @@ function printUsage(stream = process.stdout) {
       "  --poll-ms <ms>                      Queue poll interval (default: 1000)",
       "  --idle-debounce-ms <ms>             Tab idle debounce before refill send (default: 1500)",
       "  --wait-timeout-ms <ms>              Max wait for tab idle (default: 180000)",
+      "  --restart-mode <app|connector>      Restart full Gemini.exe or connector sidecar only (default: app)",
+      "  --gemini-app <path>                 Path to Gemini desktop launcher stub (default: %LOCALAPPDATA%\\Google\\Gemini\\Gemini.exe)",
+      "  --connector-health-timeout-ms <ms>  Wait for respawn + pipe_connected (default: 45000 app / 30000 connector)",
       "  --connector-max-age-min <min>       Proactive bounce max age, 0=off (default: 30)",
       "  --connector-idle-grace-ms <ms>      Max wait for conversations=0 before forced bounce (default: 300000)",
       "  --connector-idle-debounce-ms <ms>   Min sustained conversations=0 before silent-timing kill (default: 30000)",
@@ -61,6 +69,9 @@ function parseArgs(argv) {
     pollMs: 1000,
     idleDebounceMs: 1500,
     waitTimeoutMs: 180000,
+    restartMode: DEFAULT_RESTART_MODE,
+    geminiAppPath: defaultGeminiAppPath(),
+    connectorHealthTimeoutMs: undefined,
     connectorMaxAgeMin: 30,
     connectorIdleGraceMs: 300000,
     connectorIdleDebounceMs: 30000,
@@ -94,6 +105,9 @@ function parseArgs(argv) {
     else if (a === "--poll-ms") opts.pollMs = nextNum();
     else if (a === "--idle-debounce-ms") opts.idleDebounceMs = nextNum();
     else if (a === "--wait-timeout-ms") opts.waitTimeoutMs = nextNum();
+    else if (a === "--restart-mode") opts.restartMode = normalizeRestartMode(next());
+    else if (a === "--gemini-app") opts.geminiAppPath = next();
+    else if (a === "--connector-health-timeout-ms") opts.connectorHealthTimeoutMs = nextNum();
     else if (a === "--connector-max-age-min") opts.connectorMaxAgeMin = nextNum();
     else if (a === "--connector-idle-grace-ms") opts.connectorIdleGraceMs = nextNum();
     else if (a === "--connector-idle-debounce-ms") opts.connectorIdleDebounceMs = nextNum();
@@ -370,6 +384,8 @@ logger.info("watcher", "Config", {
   maxRefills: opts.maxRefills,
   minIntervalMs: opts.minIntervalMs,
   idleDebounceMs: opts.idleDebounceMs,
+  restartMode: opts.restartMode,
+  geminiAppPath: opts.restartMode === "app" ? opts.geminiAppPath : undefined,
   connectorMaxAgeMin: opts.connectorMaxAgeMin,
   connectorIdleGraceMs: opts.connectorIdleGraceMs,
   connectorIdleDebounceMs: opts.connectorIdleDebounceMs,

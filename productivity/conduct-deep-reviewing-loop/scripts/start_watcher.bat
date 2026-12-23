@@ -10,20 +10,24 @@ if "%CDP_PORT%"=="" set "CDP_PORT=9222"
 set "LOG_LEVEL=%~3"
 if "%LOG_LEVEL%"=="" set "LOG_LEVEL=info"
 
+set "RESTART_MODE=%~4"
+if "%RESTART_MODE%"=="" set "RESTART_MODE=app"
+
 set "LOG_FILE=%QUEUE_DIR%\watcher.log"
 set "STATE_FILE=%QUEUE_DIR%\.connector-state.json"
 
 if not exist "%QUEUE_DIR%" mkdir "%QUEUE_DIR%"
 
 echo [Gemini Refill Watcher]
-echo   Queue Dir  : %QUEUE_DIR%
-echo   CDP Port   : %CDP_PORT%
-echo   Log Level  : %LOG_LEVEL% (file captures debug+)
-echo   Log File   : %LOG_FILE%
-echo   State File : %STATE_FILE%
+echo   Queue Dir    : %QUEUE_DIR%
+echo   CDP Port     : %CDP_PORT%
+echo   Restart Mode : %RESTART_MODE% (app^|connector)
+echo   Log Level    : %LOG_LEVEL% (file captures debug+)
+echo   Log File     : %LOG_FILE%
+echo   State File   : %STATE_FILE%
 echo.
 
-node "%~dp0refill-watcher.mjs" --dir "%QUEUE_DIR%" --port %CDP_PORT% --log-level "%LOG_LEVEL%" --log-file "%LOG_FILE%"
+node "%~dp0refill-watcher.mjs" --dir "%QUEUE_DIR%" --port %CDP_PORT% --restart-mode "%RESTART_MODE%" --log-level "%LOG_LEVEL%" --log-file "%LOG_FILE%"
 set "EXIT_CODE=%ERRORLEVEL%"
 
 echo.

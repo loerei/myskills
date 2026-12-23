@@ -1,16 +1,20 @@
-// Manages GeminiConnector.exe lifecycle with guaranteed at-least-once wake delivery:
-// 1. Unified restart pipeline for ALL triggers:
-//    - Proactive bounce when connector age >= connectorMaxAgeMin
+// Manages Gemini Desktop / GeminiConnector.exe lifecycle with guaranteed wake delivery:
+// 1. Supports `--restart-mode <app|connector>` (default: `app`):
+//    - `app`: kills Gemini.exe process tree and relaunches via Squirrel stub (`%LOCALAPPDATA%\Google\Gemini\Gemini.exe`),
+//      resetting both Electron webview stream state and GeminiConnector.exe. Tracks Gemini.exe age for proactive bounce.
+//    - `connector`: kills only GeminiConnector.exe and lets Gemini.exe respawn it. Tracks GeminiConnector.exe age.
+// 2. Unified restart pipeline for ALL triggers:
+//    - Proactive bounce when target age >= connectorMaxAgeMin
 //      (uses gemini.log `conversations: 0` sustained >= connectorIdleDebounceMs ONLY for kill timing)
 //    - Coalesced on-demand `restart_connector` requests
-//    - External PID changes (manual End task or crash/respawn outside watcher)
-// 2. Asymmetric pre-kill / post-settle notifications:
+//    - External connector PID changes (manual End task or crash/respawn outside watcher)
+// 3. Asymmetric pre-kill / post-settle notifications:
 //    - Pre-kill WARNING goes ONLY to open & busy registered sessions (never wakes idle tabs into kill).
 //    - Post-settle WAKE goes to ALL currently registered sessions (plus merged on-demand waiters),
 //      verified against input-box clearing, with durable disk-backed pendingWake retry queue.
-// 3. Health check confirms BOTH new main sidecar PID AND fresh `pipe_connected` log event before settling.
+// 4. Health check confirms BOTH new main sidecar PID AND fresh `pipe_connected` log event before settling.
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -27,11 +31,47 @@ export const RESTART_WAKE_MESSAGE =
   "System: Connection with the user's machine restarted and settled (~60s). This message is to wake you up; you can skip this if you're already working.";
 
 export const CONNECTOR_PROCESS_NAME = "GeminiConnector.exe";
+export const GEMINI_APP_PROCESS_NAME = "Gemini.exe";
+export const DEFAULT_RESTART_MODE = "app";
 
 const RETRY_BACKOFF_MS = [5000, 15000, 30000, 60000];
 const DEFAULT_IDLE_DEBOUNCE_MS = 30000;
-const DEFAULT_HEALTH_TIMEOUT_MS = 30000;
+const DEFAULT_CONNECTOR_HEALTH_TIMEOUT_MS = 30000;
+const DEFAULT_APP_HEALTH_TIMEOUT_MS = 45000;
+const DEFAULT_APP_RELAUNCH_DELAY_MS = 1500;
 const DEFAULT_IDLE_WAKE_WARN_THRESHOLD = 4;
+
+export function normalizeRestartMode(raw) {
+  const mode = String(raw ?? DEFAULT_RESTART_MODE).trim().toLowerCase();
+  if (mode !== "app" && mode !== "connector") {
+    throw new Error(`Invalid restart mode "${raw}". Expected one of: app, connector.`);
+  }
+  return mode;
+}
+
+export function defaultGeminiAppPath() {
+  return path.join(process.env.LOCALAPPDATA || "", "Google", "Gemini", GEMINI_APP_PROCESS_NAME);
+}
+
+async function defaultGetGeminiAppProcess(logger) {
+  try {
+    const psCmd =
+      "$main = Get-CimInstance Win32_Process -Filter \"Name='Gemini.exe'\" | Where-Object { $_.CommandLine -notmatch '--type=' } | Sort-Object CreationDate | Select-Object -First 1 ProcessId, @{Name='CreatedMs';Expression={[DateTimeOffset]$_.CreationDate | ForEach-Object {$_.ToUnixTimeMilliseconds()}}}; if ($main) { $main | ConvertTo-Json -Compress }";
+    const { stdout } = await execFileAsync(
+      "powershell.exe",
+      ["-NoProfile", "-Command", psCmd],
+      { timeout: 10000 }
+    );
+    const trimmed = stdout.trim();
+    if (!trimmed) return null;
+    const data = JSON.parse(trimmed);
+    if (!data || typeof data.ProcessId !== "number") return null;
+    return { pid: data.ProcessId, createdMs: Number(data.CreatedMs) || Date.now() };
+  } catch (err) {
+    logger.warn("connector", "Failed querying Gemini.exe main process", { err });
+    return null;
+  }
+}
 
 async function defaultGetConnectorProcess(logger) {
   try {
@@ -64,6 +104,35 @@ async function defaultKillConnectorProcess(logger) {
     logger.warn("connector", "taskkill exited non-zero (may already be gone)", { err });
     return false;
   }
+}
+
+async function defaultRestartGeminiApp(logger, launcherPath, waitFn) {
+  try {
+    await execFileAsync("taskkill.exe", ["/F", "/IM", GEMINI_APP_PROCESS_NAME, "/T"], {
+      timeout: 15000,
+    });
+  } catch (err) {
+    logger.warn("connector", "taskkill Gemini.exe tree exited non-zero (may already be closed)", {
+      err,
+    });
+  }
+
+  await waitFn(DEFAULT_APP_RELAUNCH_DELAY_MS);
+
+  if (!fs.existsSync(launcherPath)) {
+    throw new Error(`Gemini launcher not found: ${launcherPath}`);
+  }
+  const child = spawn(launcherPath, [], {
+    detached: true,
+    stdio: "ignore",
+    windowsHide: false,
+  });
+  child.unref();
+  logger.info("connector", "Relaunched Gemini desktop app", {
+    launcherPath,
+    launcherPid: child.pid ?? null,
+  });
+  return true;
 }
 
 function readLogTail(logPath, maxBytes = 65536) {
@@ -184,21 +253,33 @@ export function createConnectorManager({
 }) {
   fs.mkdirSync(sessionsDir, { recursive: true });
 
+  const restartMode = normalizeRestartMode(opts.restartMode);
+  const geminiAppPath = opts.geminiAppPath || defaultGeminiAppPath();
+
+  const wait = deps.sleep || sleep;
   const getConnectorProcess =
     deps.getConnectorProcess || (() => defaultGetConnectorProcess(logger));
+  const getGeminiAppProcess =
+    deps.getGeminiAppProcess || (() => defaultGetGeminiAppProcess(logger));
   const killConnectorProcess =
     deps.killConnectorProcess || (() => defaultKillConnectorProcess(logger));
+  const restartGeminiApp =
+    deps.restartGeminiApp ||
+    (() => defaultRestartGeminiApp(logger, geminiAppPath, wait));
   const readActiveConversationsCount =
     deps.readActiveConversationsCount || defaultReadActiveConversationsCount;
   const readLastPipeConnectedTimestamp =
     deps.readLastPipeConnectedTimestamp || defaultReadLastPipeConnectedTimestamp;
   const checkTabBusy = deps.isTabBusy || isTabBusy;
   const sendToTab = deps.sendMessageToTab || sendMessageToTab;
-  const wait = deps.sleep || sleep;
   const nowMono = deps.nowMono || (() => performance.now());
 
   const idleDebounceMs = opts.connectorIdleDebounceMs ?? DEFAULT_IDLE_DEBOUNCE_MS;
-  const healthTimeoutMs = opts.connectorHealthTimeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS;
+  const defaultHealthTimeout =
+    restartMode === "app"
+      ? DEFAULT_APP_HEALTH_TIMEOUT_MS
+      : DEFAULT_CONNECTOR_HEALTH_TIMEOUT_MS;
+  const healthTimeoutMs = opts.connectorHealthTimeoutMs ?? defaultHealthTimeout;
   const preKillWarnWaitMs = opts.connectorPreKillWarnWaitMs ?? 10000;
   const idleWakeWarnThreshold =
     opts.idleWakeWarnThreshold ?? DEFAULT_IDLE_WAKE_WARN_THRESHOLD;
@@ -596,17 +677,35 @@ export function createConnectorManager({
       await wait(preKillWarnWaitMs);
     }
 
-    // Phase 2: Kill & verify health (PID change + fresh pipe_connected).
-    const before = await getConnectorProcess();
-    const oldPid = before?.pid ?? null;
+    // Phase 2: Kill (& relaunch app in 'app' mode) and verify health (PID change + fresh pipe_connected).
+    const beforeConnector = await getConnectorProcess();
+    const oldConnectorPid = beforeConnector?.pid ?? null;
+    const beforeApp = restartMode === "app" ? await getGeminiAppProcess() : null;
+    const oldTargetPid =
+      restartMode === "app" ? beforeApp?.pid ?? null : oldConnectorPid;
     const pipeMarkerBefore = readLastPipeConnectedTimestamp(opts.geminiLogPath);
 
-    setPhase("killing", { bounceId, oldPid: oldPid ?? "none", reason });
-    await killConnectorProcess();
+    setPhase("killing", {
+      bounceId,
+      restartMode,
+      oldPid: oldTargetPid ?? "none",
+      oldConnectorPid: oldConnectorPid ?? "none",
+      reason,
+    });
+    if (restartMode === "app") {
+      await restartGeminiApp();
+    } else {
+      await killConnectorProcess();
+    }
 
-    setPhase("waiting_health", { bounceId, oldPid: oldPid ?? "none", healthTimeoutMs });
+    setPhase("waiting_health", {
+      bounceId,
+      restartMode,
+      oldConnectorPid: oldConnectorPid ?? "none",
+      healthTimeoutMs,
+    });
     const health = await waitForHealthyConnector(
-      oldPid,
+      oldConnectorPid,
       pipeMarkerBefore,
       healthTimeoutMs
     );
@@ -617,10 +716,11 @@ export function createConnectorManager({
       stateStore.save();
       logger.error(
         "connector",
-        "Connector health check failed after kill; deferring post-settle notifications",
+        "Connector health check failed after restart; deferring post-settle notifications",
         {
           bounceId,
-          oldPid,
+          restartMode,
+          oldConnectorPid,
           observedNewPid: health.proc?.pid ?? null,
           pendingCount: stateStore.getPendingEntries().length,
         }
@@ -811,14 +911,24 @@ export function createConnectorManager({
 
       if (opts.connectorMaxAgeMin <= 0) return;
 
-      const ageMs = Date.now() - proc.createdMs;
+      const ageTarget =
+        restartMode === "app" ? await getGeminiAppProcess() : proc;
+      if (!ageTarget) {
+        logger.debug("connector", "Restart target process not found for age check", {
+          restartMode,
+        });
+        return;
+      }
+
+      const ageMs = Date.now() - ageTarget.createdMs;
       const ageMin = +(ageMs / 60000).toFixed(1);
       const maxAgeMs = opts.connectorMaxAgeMin * 60 * 1000;
       if (ageMs < maxAgeMs) {
         if (ageExceededSinceMono !== null || idleZeroSinceMono !== null) {
           logger.state("connector", phase, "idle", {
             reason: "age_reset",
-            pid: proc.pid,
+            restartMode,
+            pid: ageTarget.pid,
             ageMin,
           });
           ageExceededSinceMono = null;
@@ -832,7 +942,8 @@ export function createConnectorManager({
       if (ageExceededSinceMono === null) {
         ageExceededSinceMono = nowM;
         setPhase("age_grace", {
-          pid: proc.pid,
+          restartMode,
+          pid: ageTarget.pid,
           ageMin,
           activeConversations: activeCount ?? "unknown",
           graceSec: Math.round(opts.connectorIdleGraceMs / 1000),
@@ -844,7 +955,8 @@ export function createConnectorManager({
         if (idleZeroSinceMono === null) {
           idleZeroSinceMono = nowM;
           setPhase("idle_debounce", {
-            pid: proc.pid,
+            restartMode,
+            pid: ageTarget.pid,
             ageMin,
             debounceMs: idleDebounceMs,
           });
@@ -852,18 +964,20 @@ export function createConnectorManager({
         const quietMs = nowM - idleZeroSinceMono;
         if (quietMs >= idleDebounceMs) {
           logger.info("connector", "Idle debounce satisfied; starting bounce", {
-            pid: proc.pid,
+            restartMode,
+            pid: ageTarget.pid,
             ageMin,
             quietMs: Math.round(quietMs),
           });
-          await startOrJoinRestart(`proactive_idle:${Math.round(ageMs / 60000)}m`);
+          await startOrJoinRestart(`proactive_idle:${restartMode}:${Math.round(ageMs / 60000)}m`);
           return;
         }
       } else if (idleZeroSinceMono !== null) {
         idleZeroSinceMono = null;
         setPhase("age_grace", {
           reason: "activity_resumed",
-          pid: proc.pid,
+          restartMode,
+          pid: ageTarget.pid,
           ageMin,
           activeConversations: activeCount ?? "unknown",
         });
@@ -872,12 +986,13 @@ export function createConnectorManager({
       const waitedMs = nowM - ageExceededSinceMono;
       if (waitedMs >= opts.connectorIdleGraceMs) {
         logger.info("connector", "Idle grace exceeded; starting forced bounce", {
-          pid: proc.pid,
+          restartMode,
+          pid: ageTarget.pid,
           ageMin,
           waitedMs: Math.round(waitedMs),
           activeConversations: activeCount ?? "unknown",
         });
-        await startOrJoinRestart(`proactive_forced:${Math.round(ageMs / 60000)}m`);
+        await startOrJoinRestart(`proactive_forced:${restartMode}:${Math.round(ageMs / 60000)}m`);
       }
     } finally {
       checkingAge = false;
