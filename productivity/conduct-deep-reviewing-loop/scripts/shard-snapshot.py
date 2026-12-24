@@ -3,8 +3,10 @@
 
 Supports three modes:
   - snapshot:   Package 100% of Ownership Ceiling (--repo-root + optional --extra-repo
-                + optional --extra-file) minus standard exclusions, excluding .scratch/,
-                host/, *.bak.md, secrets, and binaries.
+                + optional --extra-file) respecting .gitignore when inside a git repo,
+                plus one clean copy of conduct-deep-reviewing-loop L3 guides at _skill/
+                (disable via --no-skill-guides), excluding .scratch/, host/, *.bak.md,
+                secrets, and binaries.
   - delta:      Package mutated Target DA(s) (or specified files/dirs) into da-r<NN>[-partXX].zip.
   - checkpoint: Package VM state (--include paths, preserving host/ and *.bak.md while
                 still excluding VCS, deps/build/cache, secrets, and output dir).
@@ -186,6 +188,18 @@ def sanitize_slug(raw: str) -> str:
     return slug
 
 
+HOST_ONLY_SKILL_DOCS = {
+    "skill.md",
+    "review-host-guide.md",
+    "how-to-gate.md",
+    "ref-router.md",
+    "readme.md",
+}
+HOST_ONLY_SKILL_PREFIX = "gemini-task-"
+SKILL_GUIDES_PREFIX = "_skill"
+RESERVED_ALIASES = {".", "..", "_external", SKILL_GUIDES_PREFIX}
+
+
 def parse_repo_spec(raw: str) -> Tuple[str, Path]:
     """Parse '<path>' or '<alias>=<path>' without breaking Windows drive letters like 'D:\\repo'."""
     match = re.match(r"^([A-Za-z0-9._-]+)=(.+)$", raw)
@@ -198,9 +212,9 @@ def parse_repo_spec(raw: str) -> Tuple[str, Path]:
         raise SnapshotError(f"Repository directory not found: {resolved}")
     if not alias:
         alias = resolved.name
-    if not ALIAS_RE.match(alias) or alias in {".", "..", "_external"}:
+    if not ALIAS_RE.match(alias) or alias.lower() in RESERVED_ALIASES:
         raise SnapshotError(
-            f"Invalid repository alias '{alias}' for path {resolved}. Pass 'alias=path' using [A-Za-z0-9._-]+ (not '_external')."
+            f"Invalid repository alias '{alias}' for path {resolved}. Pass 'alias=path' using [A-Za-z0-9._-]+ (not '_external' or '_skill')."
         )
     return alias, resolved
 
@@ -293,6 +307,160 @@ def check_gitignore_for_scratch(repo_root: Path, out_dir: Path) -> Optional[str]
     return None
 
 
+def _register_candidate_file(
+    full_f: Path,
+    root_resolved: Path,
+    prefix: Optional[str],
+    mode: str,
+    out_resolved: Path,
+    entries: Dict[str, Path],
+    excluded: Counter,
+    unreadable: List[Dict[str, str]],
+    symlinks: List[str],
+    allow_binaries: bool,
+) -> bool:
+    if is_within(full_f, out_resolved):
+        excluded["out_dir"] += 1
+        return False
+    if full_f.is_symlink():
+        symlinks.append(str(full_f))
+        excluded["symlink_file"] += 1
+        return False
+    if not full_f.exists() or not full_f.is_file():
+        excluded["missing_or_special"] += 1
+        return False
+    if is_secret_file(full_f):
+        excluded["secret"] += 1
+        return False
+    if mode in {"snapshot", "delta"} and is_bak_file(full_f):
+        excluded["bak"] += 1
+        return False
+    if not allow_binaries and full_f.suffix.lower() in BINARY_EXTS:
+        excluded["binary_ext"] += 1
+        return False
+
+    rel_parts = full_f.relative_to(root_resolved).parts
+    arc_parts = (prefix, *rel_parts) if prefix else rel_parts
+    arcname = to_posix_arcname(arc_parts)
+
+    if not allow_binaries:
+        try:
+            with open(full_f, "rb") as fh:
+                head = fh.read(BINARY_SNIFF_BYTES)
+        except OSError as exc:
+            unreadable.append({"arcname": arcname, "path": str(full_f), "error": str(exc)})
+            return False
+        if looks_binary_bytes(head):
+            excluded["binary_content"] += 1
+            return False
+
+    if arcname in entries and entries[arcname].resolve() != full_f.resolve():
+        raise SnapshotError(
+            f"Archive path collision on '{arcname}': {entries[arcname]} vs {full_f}"
+        )
+    entries[arcname] = full_f
+    return True
+
+
+def collect_from_git_repo(
+    root: Path,
+    prefix: Optional[str],
+    mode: str,
+    out_dir: Path,
+    entries: Dict[str, Path],
+    excluded: Counter,
+    unreadable: List[Dict[str, str]],
+    symlinks: List[str],
+    allow_binaries: bool = False,
+) -> bool:
+    """Use git ls-files so .gitignore excludes build/temp/distributed-skill junk cleanly.
+
+    Returns False if git is unavailable or the directory is not a git repo, signalling fallback to os.walk.
+    """
+    root_resolved = root.resolve()
+    if not (root_resolved / ".git").exists():
+        return False
+    try:
+        res = subprocess.run(
+            ["git", "-C", str(root_resolved), "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+            capture_output=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if res.returncode != 0:
+        return False
+
+    out_resolved = out_dir.resolve()
+    raw_items = res.stdout.decode("utf-8", errors="surrogateescape").split("\0")
+    for rel in sorted(raw_items):
+        if not rel:
+            continue
+        rel_parts = PurePosixPath(rel).parts
+        # Enforce hard directory exclusions even if a repo accidentally committed them.
+        dir_reason: Optional[str] = None
+        for d in rel_parts[:-1]:
+            dir_reason = is_excluded_dir(d, mode)
+            if dir_reason:
+                break
+        if dir_reason:
+            excluded[f"dir:{dir_reason}"] += 1
+            continue
+        full_f = root_resolved.joinpath(*rel_parts)
+        _register_candidate_file(
+            full_f=full_f,
+            root_resolved=root_resolved,
+            prefix=prefix,
+            mode=mode,
+            out_resolved=out_resolved,
+            entries=entries,
+            excluded=excluded,
+            unreadable=unreadable,
+            symlinks=symlinks,
+            allow_binaries=allow_binaries,
+        )
+    return True
+
+
+def collect_skill_guides(
+    skill_dir: Path,
+    entries: Dict[str, Path],
+    excluded: Counter,
+    unreadable: List[Dict[str, str]],
+) -> int:
+    """Embed one clean copy of L3 reviewer guides and domain subdocuments under _skill/."""
+    skill_resolved = skill_dir.resolve()
+    if not skill_resolved.is_dir():
+        raise SnapshotError(f"Skill directory not found for L3 guides: {skill_resolved}")
+    added = 0
+    for dirpath, dirnames, filenames in os.walk(skill_resolved, followlinks=False):
+        cur_dir = Path(dirpath)
+        dirnames[:] = sorted(
+            d for d in dirnames
+            if d.lower() not in {"scripts", "__pycache__", ".git"} and not (cur_dir / d).is_symlink()
+        )
+        for fname in sorted(filenames):
+            full_f = cur_dir / fname
+            if full_f.suffix.lower() != ".md" or full_f.is_symlink():
+                continue
+            rel_parts = full_f.relative_to(skill_resolved).parts
+            if len(rel_parts) == 1:
+                low = fname.lower()
+                if low in HOST_ONLY_SKILL_DOCS or low.startswith(HOST_ONLY_SKILL_PREFIX):
+                    excluded["skill_host_doc"] += 1
+                    continue
+            arcname = to_posix_arcname((SKILL_GUIDES_PREFIX, *rel_parts))
+            try:
+                if not full_f.is_file():
+                    continue
+            except OSError as exc:
+                unreadable.append({"arcname": arcname, "path": str(full_f), "error": str(exc)})
+                continue
+            entries[arcname] = full_f
+            added += 1
+    return added
+
+
 def collect_from_dir(
     root: Path,
     prefix: Optional[str],
@@ -327,44 +495,18 @@ def collect_from_dir(
         dirnames[:] = kept_dirs
 
         for fname in sorted(filenames):
-            full_f = cur_dir / fname
-            if is_within(full_f, out_resolved):
-                excluded["out_dir"] += 1
-                continue
-            if full_f.is_symlink():
-                symlinks.append(str(full_f))
-                excluded["symlink_file"] += 1
-                continue
-            if is_secret_file(full_f):
-                excluded["secret"] += 1
-                continue
-            if mode in {"snapshot", "delta"} and is_bak_file(full_f):
-                excluded["bak"] += 1
-                continue
-            if not allow_binaries and full_f.suffix.lower() in BINARY_EXTS:
-                excluded["binary_ext"] += 1
-                continue
-
-            rel_parts = full_f.relative_to(root_resolved).parts
-            arc_parts = (prefix, *rel_parts) if prefix else rel_parts
-            arcname = to_posix_arcname(arc_parts)
-
-            if not allow_binaries:
-                try:
-                    with open(full_f, "rb") as fh:
-                        head = fh.read(BINARY_SNIFF_BYTES)
-                except OSError as exc:
-                    unreadable.append({"arcname": arcname, "path": str(full_f), "error": str(exc)})
-                    continue
-                if looks_binary_bytes(head):
-                    excluded["binary_content"] += 1
-                    continue
-
-            if arcname in entries and entries[arcname].resolve() != full_f.resolve():
-                raise SnapshotError(
-                    f"Archive path collision on '{arcname}': {entries[arcname]} vs {full_f}"
-                )
-            entries[arcname] = full_f
+            _register_candidate_file(
+                full_f=cur_dir / fname,
+                root_resolved=root_resolved,
+                prefix=prefix,
+                mode=mode,
+                out_resolved=out_resolved,
+                entries=entries,
+                excluded=excluded,
+                unreadable=unreadable,
+                symlinks=symlinks,
+                allow_binaries=allow_binaries,
+            )
 
 
 def collect_explicit_path(
@@ -649,6 +791,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--round", type=int, help="Round number (>= 1); required for delta and checkpoint modes.")
     p.add_argument("--out-dir", help="Override output directory for generated shards and manifest.json.")
     p.add_argument(
+        "--no-skill-guides",
+        action="store_true",
+        help="Skip embedding conduct-deep-reviewing-loop L3 reviewer guides under _skill/ in snapshot mode.",
+    )
+    p.add_argument(
         "--max-mb",
         type=float,
         default=DEFAULT_MAX_MB,
@@ -720,6 +867,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     unreadable: List[Dict[str, str]] = []
     symlinks: List[str] = []
 
+    repo_sources: Dict[str, str] = {}
+    skill_guide_count = 0
+
     if args.mode == "snapshot":
         if args.include:
             for raw_inc in args.include:
@@ -737,7 +887,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 )
         else:
             for alias, rpath in repo_specs:
-                collect_from_dir(
+                used_git = collect_from_git_repo(
                     root=rpath,
                     prefix=alias if multi_repo else None,
                     mode="snapshot",
@@ -748,6 +898,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     symlinks=symlinks,
                     allow_binaries=False,
                 )
+                repo_sources[alias] = "git_ls_files" if used_git else "os_walk"
+                if not used_git:
+                    collect_from_dir(
+                        root=rpath,
+                        prefix=alias if multi_repo else None,
+                        mode="snapshot",
+                        out_dir=out_dir,
+                        entries=entries,
+                        excluded=excluded,
+                        unreadable=unreadable,
+                        symlinks=symlinks,
+                        allow_binaries=False,
+                    )
         for raw_ext in args.extra_file:
             collect_explicit_path(
                 target=Path(raw_ext),
@@ -760,6 +923,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 unreadable=unreadable,
                 symlinks=symlinks,
                 allow_binaries=False,
+            )
+        if not args.no_skill_guides:
+            skill_dir = Path(__file__).resolve().parent.parent
+            skill_guide_count = collect_skill_guides(
+                skill_dir=skill_dir,
+                entries=entries,
+                excluded=excluded,
+                unreadable=unreadable,
             )
     elif args.mode == "delta":
         targets = list(args.file) + list(args.extra_file)
@@ -819,9 +990,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "maxBytes": max_bytes,
         "archiveLayout": "multi_repo" if multi_repo else "single_repo",
         "repos": [
-            {"alias": alias, "path": str(rpath), "prefix": alias if multi_repo else ""}
+            {
+                "alias": alias,
+                "path": str(rpath),
+                "prefix": alias if multi_repo else "",
+                "source": repo_sources.get(alias, "explicit"),
+            }
             for alias, rpath in repo_specs
         ],
+        "skillGuidesPrefix": SKILL_GUIDES_PREFIX if skill_guide_count > 0 else None,
+        "skillGuideCount": skill_guide_count,
         "extraFiles": [
             {"source": str(Path(p).expanduser().resolve()), "arcname": next((k for k, v in entries.items() if v.resolve() == Path(p).expanduser().resolve()), None)}
             for p in args.extra_file
