@@ -58,7 +58,7 @@ Select the runtime mode at Step 1, record `Execution Mode: VM_FIRST` or `Executi
   │   └── da-post-mutation/    # Target DA snapshot(s) after round mutations
   └── final-verified-da/       # Populated on FINAL_PASS
   ```
-- **User Delivery:** Include the clickable `<trace_vault>` path or Drive URL (and active `round-<NN>/` or `final-verified-da/` subfolder) in every `!PA` pause message, `FINAL_PASS` handoff, `PLAN_INFEASIBLE` report, and `ABORTED_MUTATION_FAILURE` report.
+- **User Delivery:** Before every `FINAL_PASS`, `PLAN_INFEASIBLE`, or `ABORTED_MUTATION_FAILURE` handoff, verify `<trace_vault>` contains `00-initial-context/`, every `round-01/` through `round-<NN>/`, and `final-verified-da/` (on `FINAL_PASS`), NEVER only the final round (report any missing or unrecoverable round explicitly). Include the clickable `<trace_vault>` path or Drive URL, synced round range, and active `round-<NN>/` or `final-verified-da/` subfolder in every `!PA` pause message and terminal report.
 
 ## 5. Shared Failure Modes & Recovery
 
