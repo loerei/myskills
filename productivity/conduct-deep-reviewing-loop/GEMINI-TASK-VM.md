@@ -1,0 +1,63 @@
+# Gemini Task VM-First Mode (Default)
+
+Applies by default when `!LNK` is NOT active. Loaded alongside `GEMINI-TASK-GUIDE.md` (which holds shared topology, Layer 3 isolation, snapshot packaging, and common failure modes). Decouples mid-loop execution from `GeminiConnector.exe` so local disconnects only block setup and final sync.
+
+## 1. Execution Overrides
+
+| Concern | VM-First Override |
+| :--- | :--- |
+| Setup (local PC required once) | Confirm local repo access, record `Baseline Commit` (and SHA-256 hashes for any modified/untracked target or upstream DAs), copy clean workspace files within the declared `Ownership Ceiling` (excluding VCS dirs, build/dependency/cache dirs, binaries, secrets such as `.env`, `.bak.md`, and review/trace dirs) into the Main Agent VM, create `<gdrive_vault>` with `00-initial-context/` and an initial versioned baseline checkpoint `.zip`, and register `<queue_dir>/sessions/<convo_id>.json` (`{"convoId":"<convo_id>","url":"<convo_url>","mode":"vm"}`) when a host-side watcher is running. |
+| Mid-loop execution (zero local dependency) | Execute all file reads, symbol verification at gate, `<review_dir>` writes (`Context.md`, `reports/`, `host/State.md`, `host/Analyzation.md`), target DA mutations + `.bak.md`, and `round-<NN>/` archiving inside the Main Agent VM. Do NOT invoke local connector tools mid-loop, do NOT emit `restart_connector`, and do NOT track `lastAckAt`. |
+| Checkpointing & VM reset recovery | After each completed round (and before any refill/pause), upload a **versioned** checkpoint archive (e.g. `checkpoint-r<NN>.zip` or `checkpoint-r<NN>-<tag>.zip`) to `<gdrive_vault>` containing `<review_dir>`, mutated target DAs, `.bak.md` (if active), and new round trace files. Record the latest verified checkpoint Drive file ID in `host/State.md` and emit it in the round summary. NEVER overwrite the sole last-known-good checkpoint archive in place. If VM files are missing on any turn or after compaction, restore from the latest verified checkpoint archive in `<gdrive_vault>` before resuming the active tier/step. |
+| Subagent cap pause & CDP sentinel refill | Before dispatching a batch of size $B$, verify `used_subagents_in_turn + B <= 10`. If exceeded, finish in-flight subagents, persist `host/State.md`, upload a checkpoint `.zip` to `<gdrive_vault>` if VM state changed, and: if a watcher is running (`mode: "vm"` registered), end the assistant response with **exactly one bare final non-empty line** (plain text, NO code fence, NO trailing punctuation): `[[REFILL_REQ:<convo_id>:<nonce>]]` (`<convo_id>` MUST match the registered session ID verbatim; `<nonce>` MUST match `[A-Za-z0-9-]{1,64}` with NO underscores; NEVER emit a filled-in token anywhere else in the response or when not requesting a refill), then end the turn immediately. If no watcher is running, report `Used <used>/10 subagents; next batch requires <B>. Send 'C' to refill and continue.` (and, if auto-refill is requested, instruct the user to launch `scripts/start_watcher.bat` from Windows File Explorer or `Win+R`; NEVER execute it from the sandbox). |
+| End-of-run local sync (local PC required once) | Triggered on `FINAL_PASS`, `PLAN_INFEASIBLE`, `ABORTED_MUTATION_FAILURE`, or a user-requested `!PA` sync. **If local PC is disconnected:** upload the complete final archive (mutated DAs, `.bak.md` if `!PA`, full `<trace_vault>`) to `<gdrive_vault>`, report the Drive file ID/URL and exact pending local sync paths, keep `sessions/<convo_id>.json` intact only if resuming auto-sync later (or delete once user takes over manually), and halt asking the user to reconnect and reply `"Sync"` or `"Continue"`. Do NOT fabricate local writes. **If connected:** run a **code-drift check** against recorded `Baseline Commit` / setup hashes; if any target/upstream DA or reviewed source file changed locally since setup, STOP and report drifted paths without overwriting. Otherwise write back ONLY mutated target DA(s), `.bak.md` (if `!PA`), and `<trace_vault>` (NEVER overwrite source code files), then delete `<queue_dir>/sessions/<convo_id>.json`. |
+
+## 2. Watcher Sentinel Contract
+
+- When `scripts/refill-watcher.mjs` runs in default `--watch-mode auto`, sessions registered with `"mode":"vm"` are scanned via CDP for trailing sentinels and are **excluded** from `GeminiConnector.exe` proactive bounces, pre-kill warnings, post-settle wakes, and wake-budget tracking.
+- The watcher accepts a sentinel ONLY when ALL hold:
+  1. The latest turn in DOM order is `section[data-test-id="model-response"]` (never `user-query` or scrolled-off older turns).
+  2. `data-turn-status="settled"` and no stop button is visible, sustained across `idleDebounceMs`.
+  3. The final non-empty trimmed line matches `^\[\[REFILL_REQ:([A-Za-z0-9-]+):([A-Za-z0-9-]{1,64})\]\]$` with `<convo_id>` matching the registered session ID.
+  4. The server-issued `data-model-response-turn-id` (or `<nonce>` only if the attribute is missing) is not already recorded in `.connector-state.json` (`seenSentinelTurns`).
+
+## 3. VM-First Execution Loop
+
+```mermaid
+flowchart TD
+    Setup["Setup (Local PC once): Verify access, record Baseline hash, copy Ceiling to VM, init <gdrive_vault>, register session (mode: vm)"] --> Roster["VM: Select/Load Roster & Determine DAG Tier"]
+    Roster --> Dispatch["Dispatch Current Tier L3 Subagents in Parallel (Clean-Slate, Snapshot File ID + Inline Context)"]
+    Dispatch --> Collect["VM: Collect Responses -> Write <review_dir>/reports/<Role>.md"]
+    Collect --> Gate["VM: Verify Cited Files on VM Copy -> Gate per HOW-TO-GATE.md"]
+    Gate --> HasFixes{"Blocking Issues /<br/>Early Suspension?"}
+    HasFixes -->|"No"| NextTier{"More Active<br/>DAG Tiers?"}
+    NextTier -->|"Yes"| Dispatch
+    NextTier -->|"No"| Mutate["VM: Write State.md & Analyzation.md (Zero DA Mutation)"]
+    HasFixes -->|"Yes"| CR{"!NCR Active?"}
+    CR -->|"No"| RunCR["Dispatch Step 4B Cross-Reviewers -> Gate & Incorporate"]
+    CR -->|"Yes"| MutateFix["VM: Mutate Target DA(s) (+ .bak.md) -> Write State.md & Analyzation.md"]
+    RunCR --> MutateFix
+    MutateFix --> Checkpoint
+    Mutate --> Checkpoint["VM -> GDrive: Archive round-NN/ + Upload Versioned checkpoint-rNN.zip (+ Next L3 Snapshot if DA Mutated)"]
+    Checkpoint --> Verdict{"Verdict in<br/>State.md?"}
+    Verdict -->|"ROUND_REVISION_NEEDED"| PA{"!PA Active &<br/>Budget B == 0?"}
+    PA -->|"Yes"| Pause["Halt, Return <gdrive_vault> Link & Checkpoint ID -> Await 'C', '<N>C', 'Sync', or Rollback"]
+    PA -->|"No"| Roster
+    Verdict -->|"ROUND_PASS"| Roster
+    Verdict -->|"FINAL_PASS / INFEASIBLE / ABORTED"| LocalCheck{"Local PC<br/>Connected?"}
+    LocalCheck -->|"No"| ParkDrive["Upload Final Archive to GDrive -> Report File ID & Ask User to Reconnect"]
+    LocalCheck -->|"Yes"| DriftCheck{"Local Matches<br/>Setup Baseline?"}
+    DriftCheck -->|"No"| Conflict["STOP: Report Drifted Paths (Do NOT Overwrite)"]
+    DriftCheck -->|"Yes"| SyncBack["Write Back Mutated DAs + <trace_vault> Only (Never Source) -> Delete Session JSON"]
+```
+
+## 4. VM-First Failure Modes & Recovery
+
+| Failure Mode | Recovery Action |
+| :--- | :--- |
+| Local repo folder is not connected at Setup | Halt before Step 1 and request folder connection. Do NOT start a VM-only loop without copying the verified Ceiling and recording baseline hashes. |
+| VM resets or loses workspace/review files mid-run | Download and extract the latest verified checkpoint `.zip` file ID from `<gdrive_vault>` into the VM, verify `host/State.md` and target DAs exist, then resume the pending round/tier without restarting Round 1. |
+| GDrive checkpoint upload fails | Retry once; if still failing, retain state in VM, keep the previous verified Drive checkpoint ID untouched in `host/State.md`, report the exact error to the user, and pause before destructive operations. |
+| Local PC is disconnected at end-of-run sync | Upload final archive (DAs, `.bak.md` if `!PA`, full `<trace_vault>`) to `<gdrive_vault>`, report the Drive file ID/URL and pending local paths, and stop awaiting reconnect + `"Sync"`. NEVER claim local files were updated. |
+| Local drift detected at end-of-run sync | Do NOT overwrite local files. Report exact drifted paths alongside the Drive archive ID/URL so the user can merge or choose the winning version manually. |
+| Sentinel emitted but watcher does not refill (tab closed or DOM changed) | Instruct the user to keep the registered session tab open in Brave, check `watcher.log` for `no_turns` or `tab_not_open` warnings, or send `'C'` manually to continue. |
