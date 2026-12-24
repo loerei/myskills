@@ -24,7 +24,7 @@ import { createRefillHandler } from "./refill-handler.mjs";
 import { createSentinelMonitor } from "./sentinel-monitor.mjs";
 
 function normalizeWatchMode(raw) {
-  const mode = String(raw ?? "auto").trim().toLowerCase();
+  const mode = String(raw ?? "vm").trim().toLowerCase();
   if (mode !== "auto" && mode !== "vm" && mode !== "local") {
     throw new Error(`Invalid watch mode "${raw}". Expected one of: auto, vm, local.`);
   }
@@ -50,7 +50,7 @@ function printUsage(stream = process.stdout) {
       "  --poll-ms <ms>                      Queue poll interval (default: 1000)",
       "  --idle-debounce-ms <ms>             Tab idle debounce before refill send (default: 1500)",
       "  --wait-timeout-ms <ms>              Max wait for tab idle (default: 180000)",
-      "  --watch-mode <auto|vm|local>        Session handling mode (default: auto)",
+      "  --watch-mode <auto|vm|local>        Session handling mode (default: vm)",
       "  --sentinel-poll-ms <ms>             CDP sentinel scan interval for VM sessions (default: 5000)",
       "  --sentinel-refill-message <text>    Override refill message sent on VM sentinel detection",
       "  --restart-mode <app|connector>      Restart full Gemini.exe or connector sidecar only (default: connector)",
@@ -83,7 +83,7 @@ function parseArgs(argv) {
     pollMs: 1000,
     idleDebounceMs: 1500,
     waitTimeoutMs: 180000,
-    watchMode: "auto",
+    watchMode: "vm",
     sentinelPollMs: 5000,
     sentinelRefillMessage: undefined,
     restartMode: DEFAULT_RESTART_MODE,
@@ -374,6 +374,13 @@ function scanQueue() {
       typeof payload.action === "string" ? payload.action.trim() : "refill";
 
     if (action === "restart_connector") {
+      if (opts.watchMode === "vm") {
+        moveToFailed(
+          filePath,
+          "restart_connector is disabled in --watch-mode vm (pass --watch-mode local or auto to enable connector restarts)"
+        );
+        continue;
+      }
       connectorManager.recordLocalActivity(convoId, "restart_request");
       inFlightFiles.add(filePath);
       connectorManager
@@ -394,7 +401,9 @@ function scanQueue() {
 
     inFlightFiles.add(filePath);
     inFlightConvos.add(convoId);
-    connectorManager.recordLocalActivity(convoId, "refill_request");
+    if (opts.watchMode !== "vm") {
+      connectorManager.recordLocalActivity(convoId, "refill_request");
+    }
     refillHandler
       .processRefillRequest(filePath, { ...payload, convoId, nonce })
       .catch((err) => moveToFailed(filePath, err.message))
