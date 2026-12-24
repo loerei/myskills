@@ -151,26 +151,46 @@ export function parseTrailingSentinel(text, expectedConvoId) {
   return { convoId: m[1], nonce: m[2], raw: lastLine };
 }
 
+export async function isTargetOpen(port, targetId) {
+  if (!targetId) return false;
+  const targets = await listPageTargets(port);
+  return targets.some((t) => t.id === targetId);
+}
+
 export async function readLatestResponseState(
   convoId,
   port,
-  { logger = defaultLogger } = {}
+  { logger = defaultLogger, createIfMissing = false, targetUrlOverride } = {}
 ) {
   const client = await openCdp(convoId, {
     port,
-    createIfMissing: false,
+    targetUrlOverride,
+    createIfMissing,
     logger,
   });
   if (!client) {
     return { ok: false, reason: "tab_not_open", busy: false };
   }
+  const targetId = client.target?.id ?? null;
+  const created = Boolean(client.created);
   try {
+    if (created) {
+      return {
+        ok: false,
+        reason: "tab_opened",
+        busy: false,
+        created: true,
+        targetId,
+      };
+    }
     const raw = await client.evalJs(READ_LATEST_RESPONSE_JS);
     if (!raw || !raw.ok) {
       return {
         ok: false,
         reason: raw?.reason || "invalid_eval",
         busy: Boolean(raw?.busy),
+        created,
+        targetId,
       };
     }
     if (!raw.isLatestModel) {
@@ -182,6 +202,8 @@ export async function readLatestResponseState(
         turnId: null,
         lastLine: "",
         sentinel: null,
+        created,
+        targetId,
       };
     }
     const text = typeof raw.text === "string" ? raw.text : "";
@@ -201,6 +223,8 @@ export async function readLatestResponseState(
       textTail: text.slice(-240),
       lastLine,
       sentinel,
+      created,
+      targetId,
     };
   } finally {
     client.close();

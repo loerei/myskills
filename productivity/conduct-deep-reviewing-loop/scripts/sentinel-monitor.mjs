@@ -4,11 +4,12 @@
 // settled assistant response, deduplicates persistently via stateStore, and
 // triggers refills via the shared refillHandler.
 
-import { readLatestResponseState, sleep } from "./cdp-client.mjs";
+import { isTargetOpen, readLatestResponseState, sleep } from "./cdp-client.mjs";
 import { defaultLogger } from "./logger.mjs";
 import { loadRegisteredSessions } from "./session-registry.mjs";
 
 const RETRY_BACKOFF_MS = [5000, 15000, 30000, 60000];
+const DEFAULT_REOPEN_COOLDOWN_MS = 30000;
 
 export function createSentinelMonitor({
   opts,
@@ -20,13 +21,16 @@ export function createSentinelMonitor({
   deps = {},
 }) {
   const readLatest = deps.readLatestResponseState || readLatestResponseState;
+  const checkTargetOpen = deps.isTargetOpen || isTargetOpen;
   const wait = deps.sleep || sleep;
   const nowMono = deps.nowMono || (() => performance.now());
   const watchMode = opts.watchMode || "auto";
+  const reopenCooldownMs = opts.sentinelReopenCooldownMs ?? DEFAULT_REOPEN_COOLDOWN_MS;
 
   let scanning = false;
   const lastWarnReasonByConvo = new Map(); // convoId -> reason string (suppress spam)
   const retryStateByConvo = new Map(); // convoId -> { attempts, nextAttemptMono }
+  const tabTrackByConvo = new Map(); // convoId -> { openedTargetId, lastOpenAttemptMono }
 
   function setWarnOnce(convoId, reason, message, fields = {}) {
     if (lastWarnReasonByConvo.get(convoId) === reason) return;
@@ -73,11 +77,65 @@ export function createSentinelMonitor({
 
     if (!first.ok) {
       if (first.reason === "tab_not_open") {
-        setWarnOnce(
-          convoId,
-          "tab_not_open",
-          "Registered VM session tab is not open in Brave; skipping sentinel scan"
-        );
+        let track = tabTrackByConvo.get(convoId);
+        if (!track) {
+          track = { openedTargetId: null, lastOpenAttemptMono: 0 };
+          tabTrackByConvo.set(convoId, track);
+        }
+        if (track.openedTargetId) {
+          let stillAlive = false;
+          try {
+            stillAlive = await checkTargetOpen(opts.port, track.openedTargetId);
+          } catch (err) {
+            setWarnOnce(convoId, "cdp_list_error", "Failed checking open tab targetId", { err });
+            return;
+          }
+          if (stillAlive) {
+            setWarnOnce(
+              convoId,
+              "tab_redirected_or_loading",
+              "Previously opened VM session tab is still open but does not match convoId (loading or redirected); not opening duplicate",
+              { targetId: track.openedTargetId }
+            );
+            return;
+          }
+          track.openedTargetId = null;
+        }
+        const nowM = nowMono();
+        if (
+          track.lastOpenAttemptMono > 0 &&
+          nowM - track.lastOpenAttemptMono < reopenCooldownMs
+        ) {
+          logger.debug("sentinel", "Waiting reopen cooldown for missing VM session tab", {
+            convoId,
+            remainingMs: Math.ceil(reopenCooldownMs - (nowM - track.lastOpenAttemptMono)),
+          });
+          return;
+        }
+        track.lastOpenAttemptMono = nowM;
+        try {
+          const opened = await readLatest(convoId, opts.port, {
+            logger,
+            createIfMissing: true,
+            targetUrlOverride: session.url,
+          });
+          if (opened?.targetId) {
+            track.openedTargetId = opened.targetId;
+          }
+          if (opened?.created) {
+            clearWarn(convoId);
+            logger.info("sentinel", "Opened VM session tab; waiting for load before scanning", {
+              convoId,
+              url: session.url,
+              targetId: opened.targetId ?? null,
+            });
+          }
+        } catch (err) {
+          setWarnOnce(convoId, "reopen_error", "Failed opening missing VM session tab", {
+            url: session.url,
+            err,
+          });
+        }
       } else if (first.reason === "no_turns") {
         setWarnOnce(
           convoId,
@@ -91,6 +149,13 @@ export function createSentinelMonitor({
     }
 
     clearWarn(convoId);
+    if (first.targetId) {
+      const prev = tabTrackByConvo.get(convoId);
+      tabTrackByConvo.set(convoId, {
+        openedTargetId: first.targetId,
+        lastOpenAttemptMono: prev?.lastOpenAttemptMono ?? 0,
+      });
+    }
 
     if (!first.isLatestModel || !first.settled || first.busy || !first.sentinel) {
       logger.debug("sentinel", "No actionable trailing sentinel", {
@@ -210,6 +275,16 @@ export function createSentinelMonitor({
     scanning = true;
     try {
       const sessions = selectTargetSessions();
+      const activeIds = new Set(sessions.map((s) => s.convoId));
+      for (const id of tabTrackByConvo.keys()) {
+        if (!activeIds.has(id)) tabTrackByConvo.delete(id);
+      }
+      for (const id of lastWarnReasonByConvo.keys()) {
+        if (!activeIds.has(id)) lastWarnReasonByConvo.delete(id);
+      }
+      for (const id of retryStateByConvo.keys()) {
+        if (!activeIds.has(id)) retryStateByConvo.delete(id);
+      }
       if (sessions.length === 0) return;
       await Promise.allSettled(sessions.map((s) => inspectAndMaybeRefill(s)));
     } finally {
