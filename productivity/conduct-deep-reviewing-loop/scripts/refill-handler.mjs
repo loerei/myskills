@@ -7,7 +7,7 @@ import { sendMessageToTab, sleep } from "./cdp-client.mjs";
 import { defaultLogger } from "./logger.mjs";
 
 export const DEFAULT_REFILL_MESSAGE =
-  "Refilled. Read host/State.md, re-read the Host guides, and continue.";
+  "Refilled. Read host/State.md, re-read the active Gemini Task guides, and continue.";
 
 export function createRefillHandler({ opts, moveToFailed, logger = defaultLogger }) {
   const convoState = new Map(); // convoId -> { refills, lastSentMono, seenNonces: Set<string> }
@@ -21,36 +21,41 @@ export function createRefillHandler({ opts, moveToFailed, logger = defaultLogger
     return st;
   }
 
-  async function processRefillRequest(filePath, payload) {
-    const { convoId, nonce } = payload;
-    const message =
-      typeof payload.message === "string" && payload.message.trim().length > 0
-        ? payload.message.trim()
+  async function sendDirectRefill({
+    convoId,
+    nonce,
+    url,
+    message,
+    source = "sentinel",
+    label = nonce,
+  }) {
+    const resolvedMessage =
+      typeof message === "string" && message.trim().length > 0
+        ? message.trim()
         : DEFAULT_REFILL_MESSAGE;
     const targetUrlOverride =
-      typeof payload.url === "string" && payload.url.trim().startsWith("http")
-        ? payload.url.trim()
+      typeof url === "string" && url.trim().startsWith("http")
+        ? url.trim()
         : undefined;
-    const base = path.basename(filePath);
     const st = getState(convoId);
 
     if (st.seenNonces.has(nonce)) {
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-      logger.info("refill", "SKIP duplicate nonce", { convoId, nonce, file: base });
-      return;
+      logger.info("refill", "SKIP duplicate nonce", { convoId, nonce, source, label });
+      return { skippedDuplicate: true, refillCount: st.refills };
     }
     if (st.refills >= opts.maxRefills) {
       logger.state("refill", "queued", "limit_failed", {
         convoId,
-        file: base,
+        source,
+        label,
         refills: st.refills,
         maxRefills: opts.maxRefills,
       });
-      moveToFailed(
-        filePath,
-        `Reached max refills (${opts.maxRefills}) for convoId ${convoId}`
-      );
-      return;
+      return {
+        limitReached: true,
+        refillCount: st.refills,
+        reason: `Reached max refills (${opts.maxRefills}) for convoId ${convoId}`,
+      };
     }
 
     const elapsed = st.lastSentMono > 0 ? performance.now() - st.lastSentMono : Infinity;
@@ -58,7 +63,8 @@ export function createRefillHandler({ opts, moveToFailed, logger = defaultLogger
       const waitMs = Math.ceil(opts.minIntervalMs - elapsed);
       logger.state("refill", "queued", "waiting_cooldown", {
         convoId,
-        file: base,
+        source,
+        label,
         waitMs,
       });
       await sleep(waitMs);
@@ -66,10 +72,11 @@ export function createRefillHandler({ opts, moveToFailed, logger = defaultLogger
 
     logger.state("refill", "ready", "sending", {
       convoId,
-      file: base,
+      source,
+      label,
       attempt: `${st.refills + 1}/${opts.maxRefills}`,
     });
-    const res = await sendMessageToTab(convoId, message, {
+    const res = await sendMessageToTab(convoId, resolvedMessage, {
       port: opts.port,
       targetUrlOverride,
       createIfMissing: true,
@@ -82,16 +89,41 @@ export function createRefillHandler({ opts, moveToFailed, logger = defaultLogger
     st.refills += 1;
     st.lastSentMono = performance.now();
     st.seenNonces.add(nonce);
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
     logger.state("refill", "sending", "ok", {
       convoId,
-      file: base,
+      source,
+      label,
       refillCount: st.refills,
       strategy: res.strategy,
       clicked: res.clicked,
       busyNow: res.busyNow,
     });
+    return {
+      ok: true,
+      refillCount: st.refills,
+      strategy: res.strategy,
+      clicked: res.clicked,
+      busyNow: res.busyNow,
+    };
   }
 
-  return { processRefillRequest };
+  async function processRefillRequest(filePath, payload) {
+    const { convoId, nonce } = payload;
+    const base = path.basename(filePath);
+    const res = await sendDirectRefill({
+      convoId,
+      nonce,
+      url: payload.url,
+      message: payload.message,
+      source: "queue",
+      label: base,
+    });
+    if (res.limitReached) {
+      moveToFailed(filePath, res.reason);
+      return;
+    }
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+  }
+
+  return { processRefillRequest, sendDirectRefill };
 }

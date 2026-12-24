@@ -90,6 +90,123 @@ const READ_INPUT_JS = `(() => {
   return box ? (box.innerText || '').trim() : null;
 })()`;
 
+// Language-agnostic reader for the latest conversation turn on Gemini web.
+// Relies on semantic attributes verified on live DOM (`section[data-test-id="user-query"]`,
+// `section[data-test-id="model-response"]`, `data-turn-status="settled"`,
+// `div[data-model-response-turn-id]`, excluding `div[data-testid="chat-response-action-bar"]`).
+const READ_LATEST_RESPONSE_JS = `(() => {
+  const STOP_GLYPHS = new Set(['stop', 'stop_circle', 'square']);
+  const buttons = Array.from(document.querySelectorAll('button'));
+  const busy = buttons.some((b) => {
+    if (b.offsetParent === null) return false;
+    const spans = Array.from(b.querySelectorAll('span'));
+    if (spans.some((s) => STOP_GLYPHS.has((s.textContent || '').trim()))) {
+      return true;
+    }
+    const label = (b.getAttribute('aria-label') || '').trim().toLowerCase();
+    return /^(stop|ngừng|dừng)\\b/.test(label);
+  });
+
+  const turns = Array.from(
+    document.querySelectorAll('section[data-test-id="user-query"], section[data-test-id="model-response"]')
+  );
+  if (turns.length === 0) {
+    return { ok: false, reason: 'no_turns', busy };
+  }
+  const last = turns[turns.length - 1];
+  const testId = last.getAttribute('data-test-id');
+  if (testId !== 'model-response') {
+    return { ok: true, isLatestModel: false, settled: false, busy, turnId: null, text: '' };
+  }
+  const turnStatus = (last.getAttribute('data-turn-status') || '').trim();
+  const settled = turnStatus === 'settled';
+  const turnNode = last.querySelector('[data-model-response-turn-id]');
+  const turnId = turnNode ? turnNode.getAttribute('data-model-response-turn-id') : null;
+  let text = '';
+  if (turnNode) {
+    const copyHosts = Array.from(turnNode.querySelectorAll('[data-inline-copy-host]'));
+    const textRoot = copyHosts.length > 0 ? copyHosts[copyHosts.length - 1] : turnNode;
+    text = (textRoot.innerText || '').trim();
+  }
+  return { ok: true, isLatestModel: true, settled, turnStatus, busy, turnId, text };
+})()`;
+
+const SENTINEL_LINE_RE = /^\[\[REFILL_REQ:([A-Za-z0-9-]+):([A-Za-z0-9-]{1,64})\]\]$/;
+
+export function parseTrailingSentinel(text, expectedConvoId) {
+  if (typeof text !== "string" || !text.trim() || !expectedConvoId) return null;
+  const lines = text.split(/\r?\n/);
+  let lastLine = "";
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const trimmed = lines[i].trim();
+    if (trimmed.length > 0) {
+      lastLine = trimmed;
+      break;
+    }
+  }
+  if (!lastLine) return null;
+  const m = SENTINEL_LINE_RE.exec(lastLine);
+  if (!m) return null;
+  if (m[1] !== expectedConvoId) return null;
+  return { convoId: m[1], nonce: m[2], raw: lastLine };
+}
+
+export async function readLatestResponseState(
+  convoId,
+  port,
+  { logger = defaultLogger } = {}
+) {
+  const client = await openCdp(convoId, {
+    port,
+    createIfMissing: false,
+    logger,
+  });
+  if (!client) {
+    return { ok: false, reason: "tab_not_open", busy: false };
+  }
+  try {
+    const raw = await client.evalJs(READ_LATEST_RESPONSE_JS);
+    if (!raw || !raw.ok) {
+      return {
+        ok: false,
+        reason: raw?.reason || "invalid_eval",
+        busy: Boolean(raw?.busy),
+      };
+    }
+    if (!raw.isLatestModel) {
+      return {
+        ok: true,
+        isLatestModel: false,
+        settled: false,
+        busy: Boolean(raw.busy),
+        turnId: null,
+        lastLine: "",
+        sentinel: null,
+      };
+    }
+    const text = typeof raw.text === "string" ? raw.text : "";
+    const nonEmptyLines = text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const lastLine = nonEmptyLines.length > 0 ? nonEmptyLines[nonEmptyLines.length - 1] : "";
+    const sentinel = parseTrailingSentinel(text, convoId);
+    return {
+      ok: true,
+      isLatestModel: true,
+      settled: Boolean(raw.settled),
+      turnStatus: raw.turnStatus || "",
+      busy: Boolean(raw.busy),
+      turnId: raw.turnId || null,
+      textTail: text.slice(-240),
+      lastLine,
+      sentinel,
+    };
+  } finally {
+    client.close();
+  }
+}
+
 export async function listPageTargets(port) {
   const listRes = await fetch(`http://127.0.0.1:${port}/json/list`);
   if (!listRes.ok) {

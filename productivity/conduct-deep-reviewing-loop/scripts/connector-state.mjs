@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 export const CONNECTOR_STATE_SCHEMA_VERSION = 1;
+const MAX_SEEN_SENTINELS_PER_CONVO = 200;
 
 function createEmptyState() {
   return {
@@ -16,6 +17,7 @@ function createEmptyState() {
     pendingWake: {},
     consecutiveIdleWakes: {},
     wakeBudget: {},
+    seenSentinelTurns: {},
   };
 }
 
@@ -108,6 +110,9 @@ export function createConnectorStateStore(statePath, logger) {
     const wakeBudget = isPlainObject(parsed.wakeBudget)
       ? { ...parsed.wakeBudget }
       : {};
+    const seenSentinelTurns = isPlainObject(parsed.seenSentinelTurns)
+      ? { ...parsed.seenSentinelTurns }
+      : {};
 
     return {
       schemaVersion: CONNECTOR_STATE_SCHEMA_VERSION,
@@ -120,6 +125,7 @@ export function createConnectorStateStore(statePath, logger) {
       pendingWake,
       consecutiveIdleWakes,
       wakeBudget,
+      seenSentinelTurns,
     };
   }
 
@@ -179,6 +185,40 @@ export function createConnectorStateStore(statePath, logger) {
     },
     deleteWakeBudget(convoId) {
       delete state.wakeBudget[convoId];
+    },
+    hasSeenSentinel(convoId, turnId, nonce) {
+      const entry = state.seenSentinelTurns[convoId];
+      if (!isPlainObject(entry)) return false;
+      const turnIds = Array.isArray(entry.turnIds) ? entry.turnIds : [];
+      const nonces = Array.isArray(entry.nonces) ? entry.nonces : [];
+      // Prefer server-issued turnId so an accidentally reused nonce on a new turn still fires.
+      if (turnId) return turnIds.includes(turnId);
+      if (nonce) return nonces.includes(nonce);
+      return false;
+    },
+    recordSeenSentinel(convoId, turnId, nonce, atUtc = new Date().toISOString()) {
+      const existing = isPlainObject(state.seenSentinelTurns[convoId])
+        ? state.seenSentinelTurns[convoId]
+        : { turnIds: [], nonces: [], lastSeenAtUtc: null };
+      const turnIds = Array.isArray(existing.turnIds) ? [...existing.turnIds] : [];
+      const nonces = Array.isArray(existing.nonces) ? [...existing.nonces] : [];
+      if (turnId && !turnIds.includes(turnId)) {
+        turnIds.push(turnId);
+        if (turnIds.length > MAX_SEEN_SENTINELS_PER_CONVO) {
+          turnIds.splice(0, turnIds.length - MAX_SEEN_SENTINELS_PER_CONVO);
+        }
+      }
+      if (nonce && !nonces.includes(nonce)) {
+        nonces.push(nonce);
+        if (nonces.length > MAX_SEEN_SENTINELS_PER_CONVO) {
+          nonces.splice(0, nonces.length - MAX_SEEN_SENTINELS_PER_CONVO);
+        }
+      }
+      state.seenSentinelTurns[convoId] = {
+        turnIds,
+        nonces,
+        lastSeenAtUtc: atUtc,
+      };
     },
   };
 }

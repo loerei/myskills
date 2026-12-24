@@ -18,8 +18,18 @@ import {
   defaultGeminiAppPath,
   normalizeRestartMode,
 } from "./connector-manager.mjs";
+import { createConnectorStateStore } from "./connector-state.mjs";
 import { createLogger, normalizeLevel } from "./logger.mjs";
 import { createRefillHandler } from "./refill-handler.mjs";
+import { createSentinelMonitor } from "./sentinel-monitor.mjs";
+
+function normalizeWatchMode(raw) {
+  const mode = String(raw ?? "auto").trim().toLowerCase();
+  if (mode !== "auto" && mode !== "vm" && mode !== "local") {
+    throw new Error(`Invalid watch mode "${raw}". Expected one of: auto, vm, local.`);
+  }
+  return mode;
+}
 
 const DEFAULT_GEMINI_LOG = path.join(
   process.env.LOCALAPPDATA || "",
@@ -40,6 +50,9 @@ function printUsage(stream = process.stdout) {
       "  --poll-ms <ms>                      Queue poll interval (default: 1000)",
       "  --idle-debounce-ms <ms>             Tab idle debounce before refill send (default: 1500)",
       "  --wait-timeout-ms <ms>              Max wait for tab idle (default: 180000)",
+      "  --watch-mode <auto|vm|local>        Session handling mode (default: auto)",
+      "  --sentinel-poll-ms <ms>             CDP sentinel scan interval for VM sessions (default: 5000)",
+      "  --sentinel-refill-message <text>    Override refill message sent on VM sentinel detection",
       "  --restart-mode <app|connector>      Restart full Gemini.exe or connector sidecar only (default: connector)",
       "  --gemini-app <path>                 Path to Gemini desktop launcher stub (default: %LOCALAPPDATA%\\Google\\Gemini\\Gemini.exe)",
       "  --connector-health-timeout-ms <ms>  Wait for respawn + pipe_connected (default: 45000 app / 30000 connector)",
@@ -70,6 +83,9 @@ function parseArgs(argv) {
     pollMs: 1000,
     idleDebounceMs: 1500,
     waitTimeoutMs: 180000,
+    watchMode: "auto",
+    sentinelPollMs: 5000,
+    sentinelRefillMessage: undefined,
     restartMode: DEFAULT_RESTART_MODE,
     geminiAppPath: defaultGeminiAppPath(),
     connectorHealthTimeoutMs: undefined,
@@ -107,6 +123,9 @@ function parseArgs(argv) {
     else if (a === "--poll-ms") opts.pollMs = nextNum();
     else if (a === "--idle-debounce-ms") opts.idleDebounceMs = nextNum();
     else if (a === "--wait-timeout-ms") opts.waitTimeoutMs = nextNum();
+    else if (a === "--watch-mode") opts.watchMode = normalizeWatchMode(next());
+    else if (a === "--sentinel-poll-ms") opts.sentinelPollMs = nextNum();
+    else if (a === "--sentinel-refill-message") opts.sentinelRefillMessage = next();
     else if (a === "--restart-mode") opts.restartMode = normalizeRestartMode(next());
     else if (a === "--gemini-app") opts.geminiAppPath = next();
     else if (a === "--connector-health-timeout-ms") opts.connectorHealthTimeoutMs = nextNum();
@@ -276,17 +295,27 @@ function moveToFailed(filePath, reason) {
   });
 }
 
+const stateStore = createConnectorStateStore(statePath, logger);
 const refillHandler = createRefillHandler({ opts, moveToFailed, logger });
 const connectorManager = createConnectorManager({
   opts,
   sessionsDir,
   statePath,
+  stateStore,
   moveToFailed,
   logger,
 });
 
 const inFlightConvos = new Set();
 const inFlightFiles = new Set();
+const sentinelMonitor = createSentinelMonitor({
+  opts,
+  sessionsDir,
+  stateStore,
+  refillHandler,
+  inFlightConvos,
+  logger,
+});
 
 function scanQueue() {
   let entries;
@@ -386,12 +415,17 @@ logger.info("watcher", "Started", {
 });
 logger.info("watcher", "Config", {
   port: opts.port,
+  watchMode: opts.watchMode,
+  sentinelPollMs: opts.watchMode !== "local" ? opts.sentinelPollMs : undefined,
   maxRefills: opts.maxRefills,
   minIntervalMs: opts.minIntervalMs,
   idleDebounceMs: opts.idleDebounceMs,
-  restartMode: opts.restartMode,
-  geminiAppPath: opts.restartMode === "app" ? opts.geminiAppPath : undefined,
-  connectorMaxAgeMin: opts.connectorMaxAgeMin,
+  restartMode: opts.watchMode !== "vm" ? opts.restartMode : undefined,
+  geminiAppPath:
+    opts.watchMode !== "vm" && opts.restartMode === "app"
+      ? opts.geminiAppPath
+      : undefined,
+  connectorMaxAgeMin: opts.watchMode !== "vm" ? opts.connectorMaxAgeMin : undefined,
   connectorIdleGraceMs: opts.connectorIdleGraceMs,
   connectorIdleDebounceMs: opts.connectorIdleDebounceMs,
   connectorSettleMs: opts.connectorSettleMs,
@@ -401,20 +435,39 @@ logger.info("watcher", "Config", {
 });
 
 const queueTimer = setInterval(scanQueue, opts.pollMs);
-const connectorTimer = setInterval(() => {
-  connectorManager.checkProactiveBounce().catch((err) => {
-    logger.warn("connector", "Proactive bounce tick failed", { err });
-  });
-}, 5000);
+const connectorTimer =
+  opts.watchMode !== "vm"
+    ? setInterval(() => {
+        connectorManager.checkProactiveBounce().catch((err) => {
+          logger.warn("connector", "Proactive bounce tick failed", { err });
+        });
+      }, 5000)
+    : null;
+const sentinelTimer =
+  opts.watchMode !== "local"
+    ? setInterval(() => {
+        sentinelMonitor.scanOnce().catch((err) => {
+          logger.warn("sentinel", "Sentinel scan tick failed", { err });
+        });
+      }, Math.max(1000, opts.sentinelPollMs))
+    : null;
 
 scanQueue();
-connectorManager.checkProactiveBounce().catch((err) => {
-  logger.warn("connector", "Initial proactive bounce check failed", { err });
-});
+if (opts.watchMode !== "vm") {
+  connectorManager.checkProactiveBounce().catch((err) => {
+    logger.warn("connector", "Initial proactive bounce check failed", { err });
+  });
+}
+if (opts.watchMode !== "local") {
+  sentinelMonitor.scanOnce().catch((err) => {
+    logger.warn("sentinel", "Initial sentinel scan failed", { err });
+  });
+}
 
 function shutdown(exitCode = 0) {
   clearInterval(queueTimer);
-  clearInterval(connectorTimer);
+  if (connectorTimer) clearInterval(connectorTimer);
+  if (sentinelTimer) clearInterval(sentinelTimer);
   releaseInstanceLock(lockPath);
   logger.info("watcher", "Stopped", { exitCode });
   process.exit(exitCode);

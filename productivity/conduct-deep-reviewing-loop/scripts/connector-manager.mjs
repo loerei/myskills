@@ -21,6 +21,7 @@ import { promisify } from "node:util";
 import { isTabBusy, sendMessageToTab, sleep } from "./cdp-client.mjs";
 import { createConnectorStateStore } from "./connector-state.mjs";
 import { defaultLogger } from "./logger.mjs";
+import { defaultUrlForConvo, loadRegisteredSessions } from "./session-registry.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -177,72 +178,6 @@ function defaultReadLastPipeConnectedTimestamp(logPath) {
   return { readable: true, ts: last };
 }
 
-function defaultUrlForConvo(convoId) {
-  return `https://gemini.google.com/u/0/app/${encodeURIComponent(convoId)}`;
-}
-
-function loadRegisteredSessions(sessionsDir, logger) {
-  if (!fs.existsSync(sessionsDir)) return [];
-  const sessions = [];
-  for (const entry of fs.readdirSync(sessionsDir, { withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith(".json") || entry.name.startsWith(".")) {
-      continue;
-    }
-    const fullPath = path.join(sessionsDir, entry.name);
-    let raw = "";
-    let ageMs = 0;
-    try {
-      raw = fs.readFileSync(fullPath, "utf8");
-      ageMs = Date.now() - fs.statSync(fullPath).mtimeMs;
-    } catch (err) {
-      logger.warn("sessions", "Failed reading session file", {
-        file: entry.name,
-        err,
-      });
-      continue;
-    }
-    if (!raw.trim() && ageMs < 2000) {
-      logger.debug("sessions", "Skipping newly created empty session file", {
-        file: entry.name,
-      });
-      continue;
-    }
-    try {
-      const data = JSON.parse(raw);
-      if (data && typeof data.convoId === "string" && data.convoId.trim()) {
-        const convoId = data.convoId.trim();
-        sessions.push({
-          convoId,
-          url:
-            typeof data.url === "string" && data.url.trim().startsWith("http")
-              ? data.url.trim()
-              : defaultUrlForConvo(convoId),
-          lastAckAt:
-            typeof data.lastAckAt === "string" && data.lastAckAt.trim()
-              ? data.lastAckAt.trim()
-              : null,
-        });
-      } else {
-        logger.warn("sessions", "Skipping session file missing convoId", {
-          file: entry.name,
-        });
-      }
-    } catch (err) {
-      if (ageMs < 2000) {
-        logger.debug("sessions", "Skipping partially written session file", {
-          file: entry.name,
-        });
-        continue;
-      }
-      logger.warn("sessions", "Skipping invalid session JSON file", {
-        file: entry.name,
-        err,
-      });
-    }
-  }
-  return sessions;
-}
-
 function getRetryDelayMs(attempts) {
   const idx = Math.min(Math.max(attempts - 1, 0), RETRY_BACKOFF_MS.length - 1);
   return RETRY_BACKOFF_MS[idx];
@@ -252,6 +187,7 @@ export function createConnectorManager({
   opts,
   sessionsDir,
   statePath,
+  stateStore: injectedStateStore,
   moveToFailed,
   logger = defaultLogger,
   deps = {},
@@ -259,6 +195,7 @@ export function createConnectorManager({
   fs.mkdirSync(sessionsDir, { recursive: true });
 
   const restartMode = normalizeRestartMode(opts.restartMode);
+  const watchMode = opts.watchMode || "auto";
   const geminiAppPath = opts.geminiAppPath || defaultGeminiAppPath();
 
   const wait = deps.sleep || sleep;
@@ -292,7 +229,15 @@ export function createConnectorManager({
 
   const resolvedStatePath =
     statePath || path.join(path.dirname(sessionsDir), ".connector-state.json");
-  const stateStore = createConnectorStateStore(resolvedStatePath, logger);
+  const stateStore =
+    injectedStateStore || createConnectorStateStore(resolvedStatePath, logger);
+
+  function loadManagedSessions() {
+    if (watchMode === "vm") return [];
+    const all = loadRegisteredSessions(sessionsDir, logger);
+    if (watchMode === "local") return all;
+    return all.filter((s) => s.mode !== "vm");
+  }
 
   let phase = "idle";
   let bounceSeq = 0;
@@ -495,7 +440,7 @@ export function createConnectorManager({
   }
 
   function mergeSessionsAndWaitersIntoPending(bounceId, reason) {
-    const registered = loadRegisteredSessions(sessionsDir, logger);
+    const registered = loadManagedSessions();
     const registeredById = new Map(registered.map((s) => [s.convoId, s]));
 
     // Remove entries whose session explicitly deregistered during settle (unless on-demand waiter).
@@ -580,9 +525,7 @@ export function createConnectorManager({
     if (due.length === 0) return;
 
     draining = true;
-    const registeredIds = new Set(
-      loadRegisteredSessions(sessionsDir, logger).map((s) => s.convoId)
-    );
+    const registeredIds = new Set(loadManagedSessions().map((s) => s.convoId));
 
     try {
       await Promise.allSettled(
@@ -686,7 +629,7 @@ export function createConnectorManager({
 
     // Phase 1: Pre-kill notify ONLY open & busy registered sessions.
     setPhase("pre_kill_notify", { bounceId, reason });
-    const registered = loadRegisteredSessions(sessionsDir, logger);
+    const registered = loadManagedSessions();
     const warned = [];
 
     await Promise.allSettled(
@@ -1029,6 +972,16 @@ export function createConnectorManager({
       await drainPendingWakes();
 
       if (opts.connectorMaxAgeMin <= 0) return;
+
+      if (watchMode === "auto") {
+        const allSessions = loadRegisteredSessions(sessionsDir, logger);
+        const hasLocal = allSessions.some((s) => s.mode !== "vm");
+        const hasVm = allSessions.some((s) => s.mode === "vm");
+        if (!hasLocal && hasVm) {
+          logger.debug("connector", "Skipping proactive bounce; only VM sessions registered");
+          return;
+        }
+      }
 
       const ageTarget =
         restartMode === "app" ? await getGeminiAppProcess() : proc;
