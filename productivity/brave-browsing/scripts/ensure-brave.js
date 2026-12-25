@@ -8,7 +8,7 @@
  * 3. [🚀] Launched Brave with port 9222 (Registry NOT configured). Consider configuring Registry to streamline workflow.
  */
 
-import { execSync, spawn } from 'node:child_process';
+import { execFileSync, execSync, spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -24,9 +24,18 @@ async function checkPort9222() {
 function isRegistryConfigured() {
   if (os.platform() !== 'win32') return false;
   try {
-    const ps = `$p1 = (Get-ItemProperty 'HKCU:\\Software\\Classes\\http\\shell\\open\\command' -ErrorAction SilentlyContinue).'(default)'; $h = (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\http\\UserChoice' -ErrorAction SilentlyContinue).ProgId; $p2 = if ($h) { (Get-ItemProperty "HKCU:\\Software\\Classes\\$h\\shell\\open\\command" -ErrorAction SilentlyContinue).'(default)' } else { '' }; "$p1 | $p2"`;
-    const out = execSync(`powershell -NoProfile -Command "${ps}"`, { encoding: 'utf8' });
-    return out.includes('--remote-debugging-port=9222');
+    const ps = [
+      "$httpProgId = (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\http\\UserChoice' -ErrorAction SilentlyContinue).ProgId",
+      "$httpsProgId = (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice' -ErrorAction SilentlyContinue).ProgId",
+      "$targets = @()",
+      "if ($httpProgId) { $targets += \"HKCU:\\Software\\Classes\\$httpProgId\\shell\\open\\command\" } else { $targets += 'HKCU:\\Software\\Classes\\http\\shell\\open\\command' }",
+      "if ($httpsProgId) { $targets += \"HKCU:\\Software\\Classes\\$httpsProgId\\shell\\open\\command\" } else { $targets += 'HKCU:\\Software\\Classes\\https\\shell\\open\\command' }",
+      "$targets = $targets | Select-Object -Unique",
+      "$ok = ($targets.Count -gt 0) -and (($targets | ForEach-Object { ((Get-ItemProperty $_ -ErrorAction SilentlyContinue).'(default)') -like '*--remote-debugging-port=9222*' }) -notcontains $false)",
+      "Write-Output $ok"
+    ].join('; ');
+    const out = execFileSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8' });
+    return out.trim().toLowerCase() === 'true';
   } catch {
     return false;
   }

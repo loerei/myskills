@@ -34,10 +34,14 @@ brave.exe --remote-debugging-port=9222 --remote-allow-origins=http://127.0.0.1:9
 > Modifying Registry keys requires **Tier 3 Explicit User Approval**.
 
 Target Registry Paths:
+- `HKCU:\Software\Classes\<HashedProgId>\shell\open\command` (**highest priority** on Windows 10/11: query active ProgId via `(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice').ProgId` and `...\https\UserChoice`)
 - `HKCU:\Software\Classes\BraveHTML\shell\open\command`
+- `HKCU:\Software\Classes\BraveFile\shell\open\command` (when opening local `.html` files first)
 - `HKCU:\Software\Classes\http\shell\open\command`
 - `HKCU:\Software\Classes\https\shell\open\command`
-- `HKCU:\Software\Classes\<HashedProgId>\shell\open\command` (Windows 10/11 UserChoice ProgId, queried via `(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice').ProgId`)
+
+> [!NOTE]
+> Brave auto-updates can overwrite `HKCU:\Software\Classes\BraveHTML.<hash>\shell\open\command` back to `--single-argument %1` while leaving fallback keys (`BraveHTML`, `http`, `https`) untouched. If port `9222` stops binding after an update, re-check the active `UserChoice` ProgId command first.
 
 | State | Registry String Value |
 | :--- | :--- |
