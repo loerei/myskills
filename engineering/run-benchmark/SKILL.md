@@ -12,7 +12,7 @@ description: Use when running multi-variant benchmarks, spawning isolated subage
    - `Workspace`: `"branch"` (default isolation to prevent file locks and race conditions, unless the task specifies another isolated target)
    - `Prompt`: Pass the user-defined task and per-variant constraints verbatim.
 2. **Collect Benchmarks & Logs**: Once all subagents finish:
-   - Call `chronicle:get_session_benchmarks` with `sessionIds` (all subagent IDs), `groups` (`[{ name, sessionIds }]` per variant), `output` (absolute path for the raw report), and optionally `linechart_output` (absolute path for an interactive HTML context-window chart).
+   - Call `chronicle:get_session_benchmarks` with `sessionIds` (all subagent IDs), `groups` (`[{ name, sessionIds }]` per variant), `output` (absolute path for the raw report), and optionally `chartOutput` (absolute path for an interactive HTML context-window chart).
    - Call `chronicle:query_transcript` (`sessionId`, `output`) when full per-session logs are needed (e.g. `<benchmark-dir>/logs/task1-a.md`).
 3. **Verify & Compile Report**: Merge task verification with `get_session_benchmarks` metrics into the consolidated report (e.g. `benchmark-report.md`):
    - **Table Columns**: `| Metric | Baseline (A) | Variant (B) | ... | Delta (B vs A) | ... |`
