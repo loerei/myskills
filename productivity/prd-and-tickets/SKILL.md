@@ -14,7 +14,8 @@ Synthesize conversation context and codebase understanding into one or more loca
    - On brownfield tasks (features, refactors, or migrations touching existing surfaces), inventory existing stylesheets/selectors, cross-cutting runtime binders (i18n/localization, theme, shortcuts, IPC/event subscriptions, custom protocols/CSP), consumed data fields, and existing test cases so zero live capabilities are silently dropped.
    - Identify the highest existing testing seams (or propose minimal new high-level seams).
 2. **Draft PRD Boundaries, Ticket Breakdown & Align with User**:
-   - **Evaluate PRD boundaries first**: Do NOT force multi-part scope into a single PRD, even if the prompt uses singular phrasing or names a starting PRD number (e.g. `"create PRD <NN>"`), unless the user explicitly forbids splitting. Default to 1 cohesive PRD for single-cycle scope; when the requested scope spans substantial independent deliverables/subsystems or risks overloading one review/implementation cycle, evaluate `2+` PRDs per `## Multi-PRD Boundaries & Splitting` and propose the boundaries and numbering in your alignment report before slicing tickets or writing files.
+   - **Validate Intent & Problem Framing first**: Confirm `## Intent` is high-abstraction without accidental mechanism/placement ceilings, isolate explicit non-negotiable mandates in `## Hard Constraints`, and confirm `## Problem Framing` targets the root problem before slicing tickets (run `zoom-out` first if direction or framing is unvalidated).
+   - **Evaluate PRD boundaries**: Do NOT force multi-part scope into a single PRD, even if the prompt uses singular phrasing or names a starting PRD number (e.g. `"create PRD <NN>"`), unless the user explicitly forbids splitting. Default to 1 cohesive PRD for single-cycle scope; when the requested scope spans substantial independent deliverables/subsystems or risks overloading one review/implementation cycle, evaluate `2+` PRDs per `## Multi-PRD Boundaries & Splitting` and propose the boundaries and numbering in your alignment report before slicing tickets or writing files.
    - Slice each Epic into dependency-ordered tickets (`01`, `02`, `03.1`, etc.):
      - **Vertical tracer-bullet slices (default)**: Cut a narrow, complete, verifiable path through every layer (schema/domain, IPC/API, UI, tests) sized to fit in a single context window. Put prefactoring tickets first ("Make the change easy, then make the easy change").
      - **Wide-refactor exception (`expand-contract`)**: When a mechanical change has a codebase-wide blast radius that cannot land green as a vertical slice, sequence it as: (1) *Expand* (add new alongside old), (2) *Migrate* in blast-radius batches (each batch blocked by Expand, keeping CI green), and (3) *Contract* (remove old form once zero callers remain, blocked by all Migrate batches).
@@ -32,7 +33,7 @@ Synthesize conversation context and codebase understanding into one or more loca
 When invoked on an existing `<epic-dir>` (`docs/specs/<NN>-<epic-slug>/`):
 1. **Resolve Baseline Commit**: Read `Reviewed-At-Commit` from `PRD.md`; if missing, run `git log -n 1 --format=%H -- <epic-dir>` (if empty/untracked, skip the `git log` range and inspect live files on disk directly in Step 2).
 2. **Audit Drift & Live Ground Truth**: Run `git log --oneline <baseline>..HEAD -- <touched-paths>` (or `git log --oneline <baseline>..HEAD` when `Spec Depth: HORIZON` or paths are seam-level) and inspect live files on disk to verify that all referenced paths, symbols, contracts, assumptions, and ticket dependencies still hold against current codebase state (flagging any obsolete, already-implemented, or conflicting specs). Also inspect any intervening completed PRDs in `docs/specs/` that landed after `<baseline>` (plus any listed `Upstream Prerequisite` dirs and their trace vaults `/tmp/deep-review-trace-<short_title>/00-initial-context/da-initial/`, falling back to git history if absent), adapting the downstream spec to the landed architecture.
-3. **Audit Template, Horizon Concretization & Invariant Parity**: Diff `PRD.md` and `tickets/*.md` against `## Workflow` (step 3 invariants) and `## Templates`, staging format migration updates wherever the spec drifts. If `PRD.md` marks `Spec Depth: HORIZON` and prerequisite capabilities have landed, include concretizing `Target Area / Seam` anchors -> verified `- **Files:**` links, adding grounded Prototype Snippets and concrete `Verification Command`s, reconciling `## Upstream Assumptions`, updating `Reviewed-At-Commit` to `HEAD`, and transitioning `Spec Depth` to `CONCRETE` (keep `HORIZON` only if the user explicitly requests staying high-level).
+3. **Audit Template, Horizon Concretization & Invariant Parity**: Diff `PRD.md` and `tickets/*.md` against `## Workflow` (step 3 invariants) and `## Templates`, staging format migration updates wherever the spec drifts. Migrating legacy `## Problem Statement` into `## Intent`, optional `## Hard Constraints`, and `## Problem Framing` is a semantic boundary classification that MUST appear explicitly in the Update Plan and receive user confirmation of immutable vs. mutable placement (even under active edit approval unless the user already confirmed the split). If `PRD.md` marks `Spec Depth: HORIZON` and prerequisite capabilities have landed, include concretizing `Target Area / Seam` anchors -> verified `- **Files:**` links, re-grounding `## Problem Framing` against live code, adding grounded Prototype Snippets and concrete `Verification Command`s, reconciling `## Upstream Assumptions`, updating `Reviewed-At-Commit` to `HEAD`, and transitioning `Spec Depth` to `CONCRETE` (keep `HORIZON` only if the user explicitly requests staying high-level). Whenever `!REC` applies a semantic migration or substantive drift update to a PRD marked `Review Status: REVIEWED`, reset `Review Status` to `TO_BE_REVIEWED` (preserve `REVIEWED` ONLY on zero-drift no-op).
 4. **Draft Update Plan -> Approve -> Apply**: If zero drift and zero format/brownfield gaps are found, report `"No updates needed"` with the verified baseline commit and stop without editing. Otherwise, present a compact per-file delta table (`File | Drift / Gap | Proposed Update`) and wait for approval before editing (unless explicit edit approval is active).
 
 ## Multi-PRD Boundaries & Splitting
@@ -40,7 +41,7 @@ When invoked on an existing `<epic-dir>` (`docs/specs/<NN>-<epic-slug>/`):
 When deciding whether a new scope should produce `2+` PRDs, or splitting an existing `<epic-dir>` via `!SPL`:
 1. **Cohesion-First Cut Gate**: NEVER split solely by ticket count or file size, and do NOT fragment a small single-cycle scope into multiple PRDs unnecessarily. Split ONLY when the scope spans substantial independent deliverables/subsystems or risks overloading one review/implementation cycle AND a zero-coupling or light one-way dependency boundary exists where each resulting PRD is independently cohesive and optimizable on its own (e.g., independent vertical feature/bounded-context slices or strangler subsystem phases). NEVER freeze unreviewed downstream seams inside an upstream PRD; the upstream PRD MUST remain free to optimize independently during review.
 2. **Cohesion Veto**: If every candidate cut splits tightly coupled logic or requires co-optimizing both parts together, keep as a single PRD (or refuse `!SPL`), report the coupled seams to the user, and stop without splitting.
-3. **Propose -> Approve -> Apply**: Present the multi-PRD plan (`Epic | Scope | Cross-PRD Dependency`) and wait for approval before writing files (unless explicit edit approval is active). Name directories `docs/specs/<NN>-<slug>/`, `docs/specs/<NN+1>-<slug>/` when creating multiple PRDs during initial planning, or `docs/specs/<NN>.1-<slug>/`, `docs/specs/<NN>.2-<slug>/` (dot-numbered `.n`, never letter suffixes) when splitting an existing `<NN>` PRD, with cleanly numbered tickets in each. For sequentially dependent downstream PRDs, record known prerequisites (`Upstream Prerequisite`, optional list) or draft the downstream PRD under `!FUT` (`Spec Depth: HORIZON`), and remind the user to run `!REC <downstream-epic-dir>` once prerequisite work completes.
+3. **Propose -> Approve -> Apply**: Present the multi-PRD plan (`Epic | Scope | Cross-PRD Dependency`) and wait for approval before writing files (unless explicit edit approval is active). Name directories `docs/specs/<NN>-<slug>/`, `docs/specs/<NN+1>-<slug>/` when creating multiple PRDs during initial planning, or `docs/specs/<NN>.1-<slug>/`, `docs/specs/<NN>.2-<slug>/` (dot-numbered `.n`, never letter suffixes) when splitting an existing `<NN>` PRD, with cleanly numbered tickets in each. Each child PRD inherits applicable `## Hard Constraints` and defines a cohesive scoped `## Intent` and `## Problem Framing` for its own boundary. For sequentially dependent downstream PRDs, record known prerequisites (`Upstream Prerequisite`, optional list) or draft the downstream PRD under `!FUT` (`Spec Depth: HORIZON`), and remind the user to run `!REC <downstream-epic-dir>` once prerequisite work completes.
 
 ## Templates
 
@@ -55,14 +56,20 @@ When deciding whether a new scope should produce `2+` PRDs, or splitting an exis
 - **Reviewed-At-Commit:** `<HEAD SHA>`
 - **Upstream Prerequisite:** `<epic-dir(s)>` *(optional; omit when unknown/dynamic — `!REC` discovers unlisted intervening work via git and `docs/specs/`)*
 
-## Problem Statement
-The user-facing or architectural problem and root causes.
+## Intent
+High-abstraction desired outcome(s) without mechanism, file-placement, or self-limiting ceiling constraints (immutable during autonomous review).
+
+## Hard Constraints
+*(Optional; omit or write `None` if absent. Strictly non-negotiable external, regulatory, platform, compatibility, or user-mandated product bounds; NEVER draft guesses or unrequested leaf file paths. Immutable during autonomous review.)*
+
+## Problem Framing
+Assumed root problem, domain tension, or capability gap preventing `Intent` (mutable hypothesis: reviewers may challenge or reframe within `Ownership Ceiling` when codebase evidence proves a higher-leverage root framing; under `!FUT` / `HORIZON`, keep at capability/seam level until `!REC`).
 
 ## Solution
-High-level architectural and user-facing solution.
+High-level architectural and user-facing solution (mutable alongside `## Problem Framing`, `## Implementation Decisions`, `## Testing Decisions`, draft-authored `## Out of Scope` items deferring owned layers, and `## Tickets`).
 
 ## User Stories
-1. As a <actor>, I want <capability>, so that <outcome>.
+1. As a <actor>, I want <capability>, so that <outcome>. *(Outcome aligns with `## Intent`; capability updates symmetrically if `## Problem Framing` / `## Solution` is reframed.)*
 
 ## Implementation Decisions
 - Modules, interfaces, schemas, state invariants, and API contracts to build or modify.
@@ -72,7 +79,7 @@ High-level architectural and user-facing solution.
 - Domain capabilities, interface boundaries, or runtime invariants assumed to exist before this epic starts.
 
 ## Intentional Deltas
-> **Default Preserve (`BROWNFIELD`):** All existing observable behavior, contracts, and `initial intended UXUI` default to **PRESERVE**; only deltas explicitly listed below may change (omit section under `GREENFIELD`).
+> **Default Preserve (`BROWNFIELD`):** All existing observable behavior, contracts, and `initial intended UXUI` default to **PRESERVE**; only deltas explicitly listed below may change (omit section under `GREENFIELD`). Autonomous review MUST NEVER add unrequested user-facing breaking deltas here, and MUST prune obsolete draft-workaround deltas eliminated by an accepted root fix.
 - **`INTENTIONALLY_CHANGED`**: <Explicit behavioral, visual, or contract deltas authorized by this PRD.>
 
 ## Testing Decisions
@@ -128,7 +135,7 @@ End-to-end behavior and concrete file/module deliverables for this slice. Every 
 - **`!FUT` (Future / Horizon Draft)**: Draft high-abstraction, low-coupling `PRD.md` and vertical `tickets/*.md` for distant roadmap work affected by unbuilt or reordered prior epics (Default: `disabled (CONCRETE mode)`; Timing: `Start-time`).
   - **Agent Action**:
     1. Set `Spec Depth: HORIZON`, keep `Review Status: TO_BE_REVIEWED`, and record baseline `Reviewed-At-Commit: <HEAD SHA>` (leave `Upstream Prerequisite` optional so newly inserted epics never require editing this draft).
-    2. Keep `PRD.md` and vertical `tickets/*.md` at domain/capability abstraction: omit volatile Prototype Snippets, CSS selectors, internal symbol names, and speculative file paths; replace `- **Files:**` with `- **Target Area / Seam:** <subsystem / boundary (TBD post-!REC)>` and express `## Acceptance Criteria` and `## Verification Command` as observable contract/verification invariants.
+    2. Keep `PRD.md` (`## Problem Framing`, `## Solution`, `## Implementation Decisions`) and vertical `tickets/*.md` at domain/capability abstraction: omit volatile Prototype Snippets, CSS selectors, internal symbol names, and speculative file paths; replace `- **Files:**` with `- **Target Area / Seam:** <subsystem / boundary (TBD post-!REC)>` and express `## Acceptance Criteria` and `## Verification Command` as observable contract/verification invariants.
     3. Record assumed prior capabilities and integration seams under `## Upstream Assumptions` in `PRD.md`.
     4. At handoff, warn that a `HORIZON` draft MUST be reconciled via `!REC <epic-dir>` before running `conduct-deep-reviewing-loop`, `gitpublish-prd-and-tickets`, or `implement`.
 - **`!REC <path>` (Reconcile & Migrate Existing Specs)**: Audit an existing `<epic-dir>` against intervening commits, unlisted completed epics, live code, and current spec templates/invariants, concretizing `Spec Depth: HORIZON` drafts and flagging format migrations whenever schema or template drift is detected (Default: `none (requires path or active epic context)`; Timing: `Start-time`).

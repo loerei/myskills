@@ -61,7 +61,7 @@ flowchart TD
 # Validation Context
 
 ## Audit Goal
-Verify that 100% of the features, safety guarantees, edge-case fixes, schema definitions, and `BROWNFIELD` parity boundaries (`## Intentional Deltas`) specified in the approved specification are accurately and completely implemented in the codebase, with zero unasked scope creep. Do NOT alter the approved specification.
+Verify that 100% of the features, safety guarantees, edge-case fixes, schema definitions, `## Intent` / `## Hard Constraints` (when present), and `BROWNFIELD` parity boundaries (`## Intentional Deltas`) specified in the approved specification are accurately and completely implemented in the codebase, with zero unasked scope creep. Do NOT alter the approved specification.
 
 ## Target Artifact(s)
 - Approved Specification (IMMUTABLE): `<spec_path(s)>` (`implementation_plan.md`, or `PRD.md` + `tickets/*.md`)
@@ -78,7 +78,7 @@ Verify that 100% of the features, safety guarantees, edge-case fixes, schema def
 
 | Artifact | Path | Selection Rationale |
 | :--- | :--- | :--- |
-| Approved Spec | `<spec_path(s)>` | Immutable source of truth for deliverables, `## Intentional Deltas`, and `Replaces:` lineage |
+| Approved Spec | `<spec_path(s)>` | Immutable source of truth for deliverables, `## Intent`, `## Hard Constraints`, `## Intentional Deltas`, and `Replaces:` lineage |
 | Diff Artifact(s) | `<diff_path(s)>` | Complete delta against base ref |
 | Code & Tests | `<code_file_paths>` | Live implementation, callers, and test coverage |
 | Repo Rules | `AGENTS.md` | Repository conventions and verification requirements |
