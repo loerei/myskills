@@ -5,7 +5,7 @@ description: Use when challenging problem framing, abstraction level, or archite
 
 # Zoom Out
 
-Challenge problem framing, abstraction level, and architectural direction against live codebase reality before committing to PRDs, tickets, or implementation plans. Strictly read-only: NEVER write PRDs, tickets, implementation plans, or source files inside this skill, even during an active `T3` session, until the user confirms a direction and explicitly requests authoring or edits.
+Challenge problem framing, abstraction level, and architectural direction against live codebase reality before committing to PRDs, tickets, or implementation plans. Strictly read-only: NEVER write PRDs, tickets, implementation plans, or source files inside this skill.
 
 ## Workflow
 
@@ -15,7 +15,7 @@ Challenge problem framing, abstraction level, and architectural direction agains
    - Demote any existing proposal, PRD, or problem statement into **`Current Baseline Framing`**: an unverified hypothesis to challenge or replace, NEVER a conclusion to defend.
    - Bind **`Ownership Ceiling`**: `WHOLE_REPO` by default, or `WHOLE_ORG` for locally accessible sibling repositories.
 2. **Ground-Truth Discovery & Challenge**:
-   - Inspect live code within `Ownership Ceiling`. When `ARCHITECT-REVIEWER-GUIDE.md` (and matching `REF-ROUTER.md` subdocuments) are installed, consult them opportunistically; otherwise reason from first principles.
+   - Inspect live code within `Ownership Ceiling`. Resolve `../conduct-deep-reviewing-loop/ARCHITECT-REVIEWER-GUIDE.md` and `../conduct-deep-reviewing-loop/REF-ROUTER.md` relative to this skill's directory; if present, consult the Architect guide and matching subdocuments, otherwise reason from first principles.
    - Challenge three questions with disk evidence (ban leading framing such as "how to make X work"):
      1. Does `Intent` embed a mechanism/placement ceiling, or are candidate constraints artificial?
      2. Does `Current Baseline Framing` target the highest-leverage root problem for `Intent` (vs. downstream symptom patching, a stale/already-solved gap, a misaligned bottleneck, or eliminable self-inflicted complexity)?
@@ -34,7 +34,6 @@ Challenge problem framing, abstraction level, and architectural direction agains
 | `!PAR` subagent fails, times out, hits quota, or returns contradictory disk citations | Disclose degraded lens coverage explicitly and verify surviving or contradictory claims directly on disk before synthesizing; NEVER fabricate missing lens output. |
 | `GREENFIELD` / empty repo or unreachable `WHOLE_ORG` sibling repo | Ground analysis in declared contracts and constraints, stating unverified external boundaries explicitly. |
 | Hard physical, platform, or sandbox impossibility | Report the exact constraint and empirical proof directly instead of ranking unworkable directions. |
-| Invoked during an active `T3` session | Remain strictly read-only until the user confirms a direction and explicitly requests authoring or code edits. |
 
 ## Domain Terms and Tag Commands
 

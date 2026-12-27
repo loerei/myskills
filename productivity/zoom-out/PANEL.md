@@ -12,7 +12,7 @@ Loaded ONLY when `!PAR` is active in `zoom-out`. Replaces single-agent Step 2 ex
      - Unconfirmed candidate constraints explicitly marked challengeable
      - `Ownership Ceiling` and relevant codebase/artifact pointers on disk
      - `Current Baseline Framing` (if present), framed strictly as `"Unverified baseline hypothesis to challenge or replace — do NOT echo"`
-     - Guide pointers (`ARCHITECT-REVIEWER-GUIDE.md` + matching `REF-ROUTER.md` subdocuments) when installed
+     - Resolved sibling guide paths (`../conduct-deep-reviewing-loop/ARCHITECT-REVIEWER-GUIDE.md` + matching subdocuments from `../conduct-deep-reviewing-loop/REF-ROUTER.md`, relative to this skill's directory) when present
      - Mandatory **Null Exit Hatch**: `"If the baseline is already optimal or no distinct viable framing exists under your lens, report 'No better alternative under this lens' rather than fabricating one."`
      - **One distinct orthogonal lens** per subagent (never identical prompts).
 
