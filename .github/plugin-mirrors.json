@@ -4,6 +4,11 @@
     "branch": "main",
     "mappings": [
       {
+        "src": "productivity/zoom-out",
+        "dest": "skills/zoom-out",
+        "mode": "replace-dir"
+      },
+      {
         "src": "productivity/prd-and-tickets",
         "dest": "skills/prd-and-tickets",
         "mode": "replace-dir"
