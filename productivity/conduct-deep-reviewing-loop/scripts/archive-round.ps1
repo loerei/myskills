@@ -13,10 +13,12 @@
     Path to the target Directive Artifact file or directory (e.g. docs/specs/08-react-migration or docs/plan.md).
 .PARAMETER Round
     Integer round number being archived (e.g. 1, 53).
+.PARAMETER PreTarget
+    Optional repeatable pre-mutation target path(s) (may already be deleted on disk) for archiving orphaned *.bak.md after decompositions, renames, or MERGE_PRDS.
 .PARAMETER VaultDir
     Optional override for the trace vault directory path.
 .PARAMETER Pause
-    Switch to preserve *.bak.md files on disk (when !PA / !WA is active).
+    Switch to preserve *.bak.md, Context.bak.md, and host/Created_DAs.txt on disk (when !PA / !WA is active).
 #>
 [CmdletBinding()]
 param(
@@ -28,6 +30,8 @@ param(
 
     [Parameter(Mandatory = $true)]
     [int]$Round,
+
+    [string[]]$PreTarget = @(),
 
     [string]$VaultDir,
 
@@ -82,12 +86,15 @@ New-Item -ItemType Directory -Force -Path $sandboxDir | Out-Null
 New-Item -ItemType Directory -Force -Path $daSnapshotDir | Out-Null
 New-Item -ItemType Directory -Force -Path $daPreMutationDir | Out-Null
 
-# 3. Round 1 Rationale copy
+# 3. Rationale copy (every round + Round 1 initial context)
 $rationaleSrc = Join-Path $resolvedReviewDir "host\Reviewer_Choice_Rationale.md"
-if ($Round -eq 1 -and (Test-Path $rationaleSrc)) {
-    $initialContextDir = Join-Path $resolvedVaultDir "00-initial-context"
-    New-Item -ItemType Directory -Force -Path $initialContextDir | Out-Null
-    Copy-Item -Path $rationaleSrc -Destination (Join-Path $initialContextDir "Reviewer_Choice_Rationale.md") -Force
+if (Test-Path $rationaleSrc) {
+    Copy-Item -Path $rationaleSrc -Destination (Join-Path $base "Reviewer_Choice_Rationale.md") -Force
+    if ($Round -eq 1) {
+        $initialContextDir = Join-Path $resolvedVaultDir "00-initial-context"
+        New-Item -ItemType Directory -Force -Path $initialContextDir | Out-Null
+        Copy-Item -Path $rationaleSrc -Destination (Join-Path $initialContextDir "Reviewer_Choice_Rationale.md") -Force
+    }
 }
 
 # 4. Copy State.md and Analyzation.md
@@ -115,23 +122,36 @@ if (Test-Path $sandboxSrc) {
 }
 
 # 6. Snapshot Target DAs and handle .bak.md
-$allBakFiles = @()
+$allBakFiles = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+function Track-BakFile([string]$BakPath) {
+    $full = [System.IO.Path]::GetFullPath($BakPath)
+    if ($allBakFiles.Add($full)) {
+        Copy-Item -Path $full -Destination $daPreMutationDir -Force
+    }
+}
+function Collect-SiblingBaks([string]$FilePath) {
+    $parentDir = Split-Path $FilePath -Parent
+    if ([string]::IsNullOrWhiteSpace($parentDir) -or -not (Test-Path $parentDir -PathType Container)) { return }
+    $stem = [System.IO.Path]::GetFileNameWithoutExtension($FilePath)
+    Get-ChildItem -Path $parentDir -Filter "$stem*.bak.md" -File -ErrorAction SilentlyContinue | ForEach-Object {
+        Track-BakFile $_.FullName
+    }
+}
 
-# Context.bak.md if WBS restructured
+# Context.bak.md if Context.md mutated
 $contextBak = Join-Path $resolvedReviewDir "Context.bak.md"
 $contextFile = Join-Path $resolvedReviewDir "Context.md"
 if (Test-Path $contextBak) {
     if (Test-Path $contextFile) {
         Copy-Item -Path $contextFile -Destination $daSnapshotDir -Force
     }
-    Copy-Item -Path $contextBak -Destination $daPreMutationDir -Force
-    $allBakFiles += (Get-Item $contextBak)
+    Track-BakFile $contextBak
 }
 
 if (Test-Path $resolvedTarget -PathType Container) {
     # Directory target: copy all *.md except *.bak.md
     Get-ChildItem -Path $resolvedTarget -Filter "*.md" -Exclude "*.bak.md" -Recurse | ForEach-Object {
-        $relPath = [System.IO.Path]::GetRelativePath($resolvedTarget, $_.FullName)
+        $relPath = $_.FullName.Substring($resolvedTarget.Length).TrimStart('\', '/')
         $destPath = Join-Path $daSnapshotDir $relPath
         $destDir = Split-Path $destPath -Parent
         if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Force -Path $destDir | Out-Null }
@@ -139,27 +159,37 @@ if (Test-Path $resolvedTarget -PathType Container) {
     }
     # Collect and copy all *.bak.md
     Get-ChildItem -Path $resolvedTarget -Filter "*.bak.md" -Recurse | ForEach-Object {
-        $allBakFiles += $_
-        Copy-Item -Path $_.FullName -Destination $daPreMutationDir -Force
+        Track-BakFile $_.FullName
     }
 } else {
     # Single file target
     Copy-Item -Path $resolvedTarget -Destination $daSnapshotDir -Force
-    $parentDir = Split-Path $resolvedTarget -Parent
-    $stem = [System.IO.Path]::GetFileNameWithoutExtension($resolvedTarget)
-    $siblingBaks = Get-ChildItem -Path $parentDir -Filter "$stem*.bak.md"
-    foreach ($bak in $siblingBaks) {
-        $allBakFiles += $bak
-        Copy-Item -Path $bak.FullName -Destination $daPreMutationDir -Force
+    Collect-SiblingBaks $resolvedTarget
+}
+
+# Deleted-safe pre-target backup collection (for decompositions, renames, and MERGE_PRDS)
+foreach ($rawPre in $PreTarget) {
+    if ([string]::IsNullOrWhiteSpace($rawPre)) { continue }
+    $fullPre = [System.IO.Path]::GetFullPath($rawPre)
+    if (Test-Path $fullPre -PathType Container) {
+        Get-ChildItem -Path $fullPre -Filter "*.bak.md" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+            Track-BakFile $_.FullName
+        }
+    } else {
+        Collect-SiblingBaks $fullPre
     }
 }
 
-# 7. Cleanup *.bak.md unless -Pause is set
+# 7. Cleanup *.bak.md and host/Created_DAs.txt unless -Pause is set
+$createdManifest = Join-Path $resolvedReviewDir "host\Created_DAs.txt"
 if (-not $Pause) {
     foreach ($bak in $allBakFiles) {
-        if (Test-Path $bak.FullName) {
-            Remove-Item -Path $bak.FullName -Force
+        if (Test-Path $bak) {
+            Remove-Item -Path $bak -Force
         }
+    }
+    if (Test-Path $createdManifest) {
+        Remove-Item -Path $createdManifest -Force
     }
 }
 

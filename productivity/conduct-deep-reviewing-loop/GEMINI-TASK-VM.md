@@ -38,7 +38,7 @@ flowchart TD
     CR -->|"Yes"| MutateFix["VM: Mutate Target DA(s) (+ .bak.md) -> Write State.md & Analyzation.md"]
     RunCR --> MutateFix
     MutateFix --> Checkpoint
-    Mutate --> Checkpoint["VM -> GDrive: Archive round-NN/ + Upload Versioned checkpoint-rNN[-partXX].zip (+ DA Delta if Mutated)"]
+    Mutate --> Checkpoint["VM -> GDrive: Archive round-NN/ + Upload Versioned checkpoint-rNN[-partXX].zip (+ DA Delta, or Fresh Snapshot on File Delete/Rename)"]
     Checkpoint --> Verdict{"Verdict in<br/>State.md?"}
     Verdict -->|"ROUND_REVISION_NEEDED"| PA{"!PA Active &<br/>Budget B == 0?"}
     PA -->|"Yes"| Pause["Halt, Return <gdrive_vault> Link & Checkpoint ID(s) -> Await 'C', '<N>C', 'Sync', or Rollback"]

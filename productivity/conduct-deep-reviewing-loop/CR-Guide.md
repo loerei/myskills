@@ -11,7 +11,7 @@ Domain cross-review protocol for validating `<AuthorRole>`'s proposed remediatio
 
 ## 2. Scope Constraint
 
-- **Remediation-Scoped Audit**: Audit `<AuthorRole>`'s remediation ONLY against your domain standards for the areas modified or introduced by that remediation. NEVER perform a full audit of unrelated DA sections or surface pre-existing DA defects outside `<AuthorRole>`'s remediation scope.
+- **Remediation-Scoped Audit**: Audit `<AuthorRole>`'s remediation ONLY against your domain standards for the areas modified or introduced by that remediation (plus sibling epic sections — e.g. `tickets/*.md`, `## User Stories`, `## Intentional Deltas`, `## Testing Decisions` — directly invalidated when `R` reframes `## Problem Framing` or epic-level contracts). NEVER perform a full audit of unrelated DA sections or surface pre-existing DA defects outside `<AuthorRole>`'s remediation scope.
 - **Self-Review Exception (`<CrossReviewerRole> == <AuthorRole>`)**: Gate ONLY patch-induced regressions or broken invariants introduced by `R` itself, never alternative stylistic preferences when `R` already resolves the defect.
 
 ## 3. Monotonic Convergence Gate (`Blocking` vs. `Suggestion`)

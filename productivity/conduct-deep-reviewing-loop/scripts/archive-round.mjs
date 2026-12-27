@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 function printUsage() {
-  console.log(`Usage: node archive-round.mjs --review-dir <path> --target <path> --round <N> [--vault-dir <path>] [--pause]`);
+  console.log(`Usage: node archive-round.mjs --review-dir <path> --target <path> --round <N> [--pre-target <old_path> ...] [--vault-dir <path>] [--pause]`);
   process.exit(1);
 }
 
@@ -13,6 +13,7 @@ let target = null;
 let round = null;
 let vaultDir = null;
 let pause = false;
+const preTargets = [];
 
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--review-dir' && args[i + 1]) {
@@ -21,6 +22,8 @@ for (let i = 0; i < args.length; i++) {
     target = args[++i];
   } else if (args[i] === '--round' && args[i + 1]) {
     round = parseInt(args[++i], 10);
+  } else if (args[i] === '--pre-target' && args[i + 1]) {
+    preTargets.push(args[++i]);
   } else if (args[i] === '--vault-dir' && args[i + 1]) {
     vaultDir = args[++i];
   } else if (args[i] === '--pause') {
@@ -84,12 +87,15 @@ fs.mkdirSync(sandboxDir, { recursive: true });
 fs.mkdirSync(daSnapshotDir, { recursive: true });
 fs.mkdirSync(daPreMutationDir, { recursive: true });
 
-// 2. Round 1 Rationale copy
+// 2. Rationale copy (every round + Round 1 initial context)
 const rationaleSrc = path.join(resolvedReviewDir, 'host', 'Reviewer_Choice_Rationale.md');
-if (round === 1 && fs.existsSync(rationaleSrc)) {
-  const initialContextDir = path.join(resolvedVaultDir, '00-initial-context');
-  fs.mkdirSync(initialContextDir, { recursive: true });
-  fs.copyFileSync(rationaleSrc, path.join(initialContextDir, 'Reviewer_Choice_Rationale.md'));
+if (fs.existsSync(rationaleSrc)) {
+  fs.copyFileSync(rationaleSrc, path.join(roundBase, 'Reviewer_Choice_Rationale.md'));
+  if (round === 1) {
+    const initialContextDir = path.join(resolvedVaultDir, '00-initial-context');
+    fs.mkdirSync(initialContextDir, { recursive: true });
+    fs.copyFileSync(rationaleSrc, path.join(initialContextDir, 'Reviewer_Choice_Rationale.md'));
+  }
 }
 
 // 3. Copy State.md and Analyzation.md
@@ -118,7 +124,13 @@ moveDirContents(path.join(resolvedReviewDir, 'host', 'trace'), negotiationTraceD
 moveDirContents(path.join(resolvedReviewDir, 'sandbox'), sandboxDir);
 
 // 5. Snapshot Target DAs & .bak.md handling
-const allBakFiles = [];
+const allBakFiles = new Set();
+const trackBak = (bakPath) => {
+  const resolved = path.resolve(bakPath);
+  if (allBakFiles.has(resolved)) return;
+  allBakFiles.add(resolved);
+  fs.copyFileSync(resolved, path.join(daPreMutationDir, path.basename(resolved)));
+};
 
 // Context.bak.md handling
 const contextBak = path.join(resolvedReviewDir, 'Context.bak.md');
@@ -127,8 +139,31 @@ if (fs.existsSync(contextBak)) {
   if (fs.existsSync(contextFile)) {
     fs.copyFileSync(contextFile, path.join(daSnapshotDir, 'Context.md'));
   }
-  fs.copyFileSync(contextBak, path.join(daPreMutationDir, 'Context.bak.md'));
-  allBakFiles.push(contextBak);
+  trackBak(contextBak);
+}
+
+function collectBaksFromDir(currentDir) {
+  if (!fs.existsSync(currentDir)) return;
+  for (const item of fs.readdirSync(currentDir)) {
+    const fullPath = path.join(currentDir, item);
+    const stat = fs.statSync(fullPath);
+    if (stat.isDirectory()) {
+      collectBaksFromDir(fullPath);
+    } else if (item.endsWith('.bak.md')) {
+      trackBak(fullPath);
+    }
+  }
+}
+
+function collectSiblingBaks(filePath) {
+  const parentDir = path.dirname(filePath);
+  if (!fs.existsSync(parentDir)) return;
+  const stem = path.basename(filePath, path.extname(filePath));
+  for (const item of fs.readdirSync(parentDir)) {
+    if (item.startsWith(stem) && item.endsWith('.bak.md')) {
+      trackBak(path.join(parentDir, item));
+    }
+  }
 }
 
 if (fs.statSync(resolvedTarget).isDirectory()) {
@@ -139,8 +174,7 @@ if (fs.statSync(resolvedTarget).isDirectory()) {
       if (stat.isDirectory()) {
         scanDir(fullPath);
       } else if (item.endsWith('.bak.md')) {
-        allBakFiles.push(fullPath);
-        fs.copyFileSync(fullPath, path.join(daPreMutationDir, item));
+        trackBak(fullPath);
       } else if (item.endsWith('.md')) {
         const relPath = path.relative(resolvedTarget, fullPath);
         const destPath = path.join(daSnapshotDir, relPath);
@@ -153,23 +187,29 @@ if (fs.statSync(resolvedTarget).isDirectory()) {
 } else {
   // Single file target
   fs.copyFileSync(resolvedTarget, path.join(daSnapshotDir, path.basename(resolvedTarget)));
-  const parentDir = path.dirname(resolvedTarget);
-  const stem = path.basename(resolvedTarget, path.extname(resolvedTarget));
-  for (const item of fs.readdirSync(parentDir)) {
-    if (item.startsWith(stem) && item.endsWith('.bak.md')) {
-      const fullPath = path.join(parentDir, item);
-      allBakFiles.push(fullPath);
-      fs.copyFileSync(fullPath, path.join(daPreMutationDir, item));
-    }
+  collectSiblingBaks(resolvedTarget);
+}
+
+// Deleted-safe pre-target backup collection (for decompositions, renames, and MERGE_PRDS)
+for (const rawPreTarget of preTargets) {
+  const resolvedPre = path.resolve(rawPreTarget);
+  if (fs.existsSync(resolvedPre) && fs.statSync(resolvedPre).isDirectory()) {
+    collectBaksFromDir(resolvedPre);
+  } else {
+    collectSiblingBaks(resolvedPre);
   }
 }
 
-// 6. Cleanup .bak.md unless pause is set
+// 6. Cleanup .bak.md and host/Created_DAs.txt unless pause is set
+const createdManifest = path.join(resolvedReviewDir, 'host', 'Created_DAs.txt');
 if (!pause) {
   for (const bak of allBakFiles) {
     if (fs.existsSync(bak)) {
       fs.rmSync(bak, { force: true });
     }
+  }
+  if (fs.existsSync(createdManifest)) {
+    fs.rmSync(createdManifest, { force: true });
   }
 }
 

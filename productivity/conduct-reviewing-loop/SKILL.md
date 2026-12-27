@@ -40,6 +40,13 @@ flowchart TD
     CheckSP -->|"Yes"| Done["Purge <review_dir> & Present Draft<br/>(PRD: Stamp REVIEWED + Commit)"]
     CheckSP -->|"No"| CheckPA
 
+    Eval -->|"STATUS: INFEASIBLE"| CheckInf{"Proof Verified?"}
+    CheckInf -->|"Yes"| HaltInf["Purge <review_dir> & Halt<br/>(No REVIEWED Stamp)"]
+    CheckInf -->|"No (+ Valid Fixes)"| Reset
+    CheckInf -->|"No (Only INFEASIBLE)"| AskInf["Halt & Show Both Sides to User"]
+    AskInf -->|"User Agrees Invalid"| HaltInf
+    AskInf -->|"User Confirms Premise"| RecordConst["Record Confirmed Constraint in Context.md"] --> Reset
+
     Eval -->|"All Points Invalid"| Excl["Record Approved Exclusions in<br/>Out-of-Scope / Non-Goals & Ask User"]
     Excl -->|"Approved"| Done
     Excl -->|"Rejected"| Reset
@@ -64,7 +71,7 @@ flowchart TD
 - `<Upstream | Downstream>` | `<Implemented | Unimplemented>` | `<path>` | `<contract boundary>`
 
 ## Execution Regimes & Baseline
-- **Change Mode**: `BROWNFIELD | GREENFIELD` *(Default `BROWNFIELD` whenever an existing product codebase exists: `User/PRD > Existing Product Patterns & initial intended UXUI > Guide Defaults`; existing observable behavior, contracts, and `initial intended UXUI` default to `PRESERVE` unless declared under `INTENTIONALLY_CHANGED`)*
+- **Change Mode**: `BROWNFIELD | GREENFIELD` *(Default `BROWNFIELD` whenever an existing product codebase exists: `Intent & Explicit User Directives > Existing Product Patterns & initial intended UXUI > Guide Defaults`; existing observable behavior, contracts, and `initial intended UXUI` default to `PRESERVE` unless declared under `INTENTIONALLY_CHANGED`)*
 - **Baseline Commit**: `<git rev-parse HEAD>`
 - **Reviewed Scope**: `<target paths / source directories>`
 - **Operational Continuity**: `CONTINUOUS_OPERATION | NON_CONTINUOUS_OPERATION | NON_CONTINUOUS_INTERMEDIATE` *(If `NON_CONTINUOUS_OPERATION`: end-to-end runtime operation is required only at terminal cutover, not between intermediate tickets; temporary cross-ticket bridges/shims are prohibited, and existing persisted data MUST migrate cleanly V1 -> V2 at cutover)*
@@ -72,8 +79,8 @@ flowchart TD
 
 ## Ownership Ceiling & Solution Authority
 - **Ownership Ceiling**: `WHOLE_REPO` *(default; or `WHOLE_ORG` listing locally accessible sibling repository paths for polyrepo work; narrow only when user criteria restrict editable layers)*
-- **User Goal & Hard Constraints (Immutable)**: <Problem statement and non-negotiable user requirements>
-- **Draft Solution, Placement & Title (Mutable)**: <Reviewer may propose replacing the draft's mechanism, target layer, or framing within `Ownership Ceiling` whenever a higher owned layer solves the `User Goal` with lower net debt, duplication, or fragility>
+- **Intent & Hard Constraints (Immutable)**: <High-level desired outcome and explicit non-negotiable user constraints; if `PRD.md` has `## Intent` and `## Problem Framing` without `## Hard Constraints`, treat constraints as `None`>
+- **Problem Framing, Draft Solution, Placement & Title (Mutable)**: <Reviewer may reframe the assumed problem or replace the draft's mechanism, target layer, or title within `Ownership Ceiling` whenever live disk evidence proves a cleaner root path to the declared `Intent`>
 
 ## Required Reading (MUST read all listed artifacts)
 
@@ -96,7 +103,7 @@ flowchart TD
 1. **User Requirements**: <Synthesized feature requirements and constraints>
 2. **Architecture & Repo Rules**: <Key invariants from `AGENTS.md` and referenced skills>
 3. **Domain & Edge-Case Completeness**: <Error paths, boundary validation, and safety criteria>
-4. **Plan / Spec Structure**: Verify `AGENTS.md` plan layout (`- [ ]` on file entries/test commands; no standalone execution-steps section) for implementation plans, or `prd-and-tickets` structure (`Change Mode`, `## Intentional Deltas`, `- [ ] N. **Title**:` + indented `- **Files:**`, and `Replaces:` on legacy replacements) for PRDs/tickets.
+4. **Plan / Spec Structure**: Verify `AGENTS.md` plan layout (`- [ ]` on file entries/test commands; no standalone execution-steps section) for implementation plans, or `prd-and-tickets` structure (`Change Mode`, `## Intent`, optional `## Hard Constraints`, `## Problem Framing`, `## Intentional Deltas`, `- [ ] N. **Title**:` + indented `- **Files:**`, and `Replaces:` on legacy replacements) for PRDs/tickets.
 5. **Coverage Completeness**: Verify proposed edits, schema changes, and edge cases map to concrete verification checks.
 
 ## Out-of-Scope / Non-Goals
@@ -106,16 +113,22 @@ flowchart TD
 - `<e.g. !SP1, !PA, !BF, !NC>`
 
 ## Output Format (Consolidated Single Reviewer)
-Ignore `host/`, `Gate Response Protocol`, and `Cross-Review` sections inside deep-review guides. Write `<review_dir>/reports/Reviewer.md` using this exact format (`STATUS: PASS` or `STATUS: REVISIONS NEEDED` only; explain technical impossibilities under Blocking Issues with `STATUS: REVISIONS NEEDED`). MUST include `### Zoom-Out & Layer Placement` **before** `### Blocking Issues`, and MUST include one subsection per `<Role>-REVIEWER-GUIDE.md` listed in `## Required Reading` (never silently omit a category):
+Ignore `host/`, `Gate Response Protocol`, and `Cross-Review` sections inside deep-review guides. Write `<review_dir>/reports/Reviewer.md` using this exact format (`STATUS: PASS`, `STATUS: REVISIONS NEEDED`, or `STATUS: INFEASIBLE` strictly for hard physical/platform/sandbox/mathematical impossibility or an already-solved/non-existent problem on live disk). MUST include `### Zoom-Out, Problem Framing & Layer Placement` **before** `### Blocking Issues` (`REFRAME_PROPOSED` MUST set `STATUS: REVISIONS NEEDED` with a grounded Blocking Issue; `INVALID_PREMISE` MUST set `STATUS: INFEASIBLE`; a downstream hard impossibility may also set `STATUS: INFEASIBLE` while `Problem Framing Verdict` is `KEEP`), and MUST include one subsection per `<Role>-REVIEWER-GUIDE.md` listed in `## Required Reading` (never silently omit a category):
 
 ```markdown
 ### Review Evaluation
 
-- **Status**: `STATUS: PASS` or `STATUS: REVISIONS NEEDED`
+- **Status**: `STATUS: PASS`, `STATUS: REVISIONS NEEDED`, or `STATUS: INFEASIBLE`
 
-### Zoom-Out & Layer Placement
+### Zoom-Out, Problem Framing & Layer Placement
 - **Ownership Ceiling Checked**: `<shared packages, core layers, or sibling repos inspected>`
+- **Problem Framing Verdict**: `KEEP`, `REFRAME_PROPOSED`, or `INVALID_PREMISE` *(justify whether the framed problem is the right root problem for declared `Intent`)*
 - **Placement Verdict**: `KEEP` or `OVERRIDE_PROPOSED` *(explain whether the draft's split/layer/upstream contract is cohesive and optimal, or cite the higher owned layer that should own it)*
+
+<!-- Include ONLY when Status is STATUS: INFEASIBLE -->
+### Infeasibility / Invalid Premise
+- **Infeasibility Proof**: <Empirical codebase/platform evidence of hard impossibility OR proof that the target problem is already solved / non-existent>
+- **Alternative Architectural Paths**: <Viable pivot options or recommendation to retire the spec>
 
 ### Blocking Issues (Grouped by Selected Reviewer Guide):
 
@@ -132,7 +145,7 @@ Ignore `host/`, `Gate Response Protocol`, and `Cross-Review` sections inside dee
 ````
 
 **Checklist When Populating `Context.md`:**
-- [ ] User goals, constraints, and `Out-of-Scope / Non-Goals` explicitly stated
+- [ ] `Intent`, `Hard Constraints`, and `Out-of-Scope / Non-Goals` explicitly stated
 - [ ] `Execution Regimes` match prompt and repo archetype
 - [ ] Matching `<Role>-REVIEWER-GUIDE.md` files listed with concrete `Selection Rationale` (consolidate applicable roles; omit irrelevant ones)
 - [ ] Task-specific domain skills listed
@@ -157,17 +170,20 @@ Execution Sequence:
 1. Read Domain Context (<review_dir>/Context.md) FIRST to identify active regimes, scope boundaries, Out-of-Scope / Non-Goals exclusions, and the full Required Reading list.
 2. Read every artifact listed under `## Required Reading` in Context.md using your native file-reading tool.
 3. Selective Subdoc Loading: Cross-reference each loaded `<Role>-REVIEWER-GUIDE.md` Routing Table with Context.md and Target Artifact(s). Read ONLY subguides whose trigger conditions match.
-4. Zoom-Out & Per-Category Deep Audit: FIRST evaluate `Ownership Ceiling` (check shared packages, core layers, and locally accessible sibling repositories on disk to verify whether the root cause or split belongs at a higher owned layer; preserve immutable `User Goal & Hard Constraints`) and record that verdict in `Findings.md` before hunting local bugs. Next, audit every `<Role>-REVIEWER-GUIDE.md` listed in `## Required Reading` one category at a time, capturing findings and checked files/branches per category in <review_dir>/sandbox/Reviewer/Findings.md. Inspect live callers/readers, CSS/tokens, fixtures, and runner/bundler configs directly on disk before finalizing any defect or Required Edit (never infer keys, paths, or behavior from memory). Ignore `host/`, `Gate Response Protocol`, and `Cross-Review` sections inside deep-review guides.
-5. Synthesize final evaluation directly into Output Path (<review_dir>/reports/Reviewer.md) using the output schema in Context.md (`STATUS: PASS` or `STATUS: REVISIONS NEEDED`). Fill `### Zoom-Out & Layer Placement` AND every selected guide category explicitly (no silent skips: write `No blocking issues. Checked: ...` for clean domains), then notify the parent agent.
+4. Zoom-Out, Problem Framing & Per-Category Deep Audit: FIRST validate `Problem Framing` against immutable `Intent & Hard Constraints` and inspect `Ownership Ceiling` (shared packages, core layers, and locally accessible sibling repositories on disk to check whether the right root problem or split belongs at a higher owned layer; use `STATUS: INFEASIBLE` strictly for verified hard impossibility or an already-solved/non-existent problem on live disk) and record that verdict in `Findings.md` before hunting local bugs. Next, audit every `<Role>-REVIEWER-GUIDE.md` listed in `## Required Reading` one category at a time, capturing findings and checked files/branches per category in <review_dir>/sandbox/Reviewer/Findings.md. Inspect live callers/readers, CSS/tokens, fixtures, and runner/bundler configs directly on disk before finalizing any defect or Required Edit (never infer keys, paths, or behavior from memory). Ignore `host/`, `Gate Response Protocol`, and `Cross-Review` sections inside deep-review guides.
+5. Synthesize final evaluation directly into Output Path (<review_dir>/reports/Reviewer.md) using the output schema in Context.md (`STATUS: PASS`, `STATUS: REVISIONS NEEDED`, or `STATUS: INFEASIBLE`). Fill `### Zoom-Out, Problem Framing & Layer Placement` AND every selected guide category explicitly (no silent skips: write `No blocking issues. Checked: ...` for clean domains), then notify the parent agent.
 ```
 
 ### Step 3: Critical Evaluation & Loop Control (Main Agent Gate)
 
-1. Read `<review_dir>/reports/Reviewer.md` and evaluate every finding against YAGNI, empirical codebase facts, `AGENTS.md`, and rejection criteria in `../conduct-deep-reviewing-loop/HOW-TO-GATE.md`. Reject:
-   - `Spec-Induced Regression` overriding `BROWNFIELD` patterns or `initial intended UXUI` without `INTENTIONALLY_CHANGED`
-   - `Ungrounded Fix Proposal` lacking `Proof` or on-disk verification of APIs/CSS/keys/runner paths
-   - Regime-mismatched Mobile/WCAG/Continuous-Op demands
-2. **Non-Blocking Churn Guard:** Items under `Suggestions for Improvement (Optional / Non-blocking)` do NOT affect `STATUS: PASS`. Do NOT edit the draft or reset `PassCount` for non-blocking suggestions unless the user explicitly asks.
+1. Read `<review_dir>/reports/Reviewer.md` and evaluate every finding against YAGNI, empirical codebase facts, `AGENTS.md`, and rejection criteria in `../conduct-deep-reviewing-loop/HOW-TO-GATE.md`.
+   - **On `STATUS: INFEASIBLE`**: Verify `Infeasibility Proof` directly on disk. If verified, purge `<review_dir>`, do NOT stamp `REVIEWED`, present `Infeasibility Proof` and `Alternative Architectural Paths` to the user, and halt. If ungrounded AND valid fixable Blocking Issues also exist, discard the ungrounded `INFEASIBLE`, apply the valid fixes, reset `PassCount = 0`, purge reports/sandbox, and spawn the next Reviewer. If ONLY an ungrounded `STATUS: INFEASIBLE` remains, HALT and present both the Reviewer's `Infeasibility Proof` and Main Agent's verified counter-evidence to the user (NEVER unilaterally dismiss `INFEASIBLE` or stamp `REVIEWED`): if the user agrees the premise is invalid, purge `<review_dir>` and stop without stamping `REVIEWED`; if the user confirms the premise/constraint holds, record that user-confirmed constraint under `Intent & Hard Constraints` or `Out-of-Scope / Non-Goals` in `Context.md`, reset `PassCount = 0`, purge reports/sandbox, and spawn the next Reviewer.
+   - Reject:
+     - `Spec-Induced Regression` overriding `BROWNFIELD` observable patterns or `initial intended UXUI` without `INTENTIONALLY_CHANGED`
+     - `Ungrounded Fix Proposal` or `Ungrounded Infeasibility Claim` lacking `Proof` or on-disk verification of APIs/CSS/keys/runner paths
+     - `Speculative Over-Engineering` (incl. unauthorized rewrites of immutable `Intent` / `Hard Constraints`)
+     - Regime-mismatched Mobile/WCAG/Continuous-Op demands
+2. **Non-Blocking Churn Guard:** Items under `Suggestions for Improvement (Optional / Non-blocking)` do NOT affect `STATUS: PASS`. Do NOT edit the draft or reset `PassCount` for non-blocking suggestions unless the user explicitly asks; on completion, summarize any `[Product / Scope Advisory]` items briefly to the user.
 3. **Clean & Neutral Artifact Rule (Anti-Anchoring):** Integrate draft edits seamlessly as native specifications with zero reviewer references, reviewer-based version tags, or meta-changelogs.
    - **BAD:** `# Plan v4 (Per Reviewer #3 Feedback)` / `Fixes edgecase A pointed out by Reviewer #3 by...`
    - **GOOD:** `# Comprehensive Feature Upgrade Plan` / `Normalizes effectiveText using cleanText || media.url to ensure unique pairKey generation for media-only messages.`
