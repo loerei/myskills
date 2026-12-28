@@ -11,7 +11,6 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { sleep } from "./cdp-client.mjs";
 import {
   createConnectorManager,
   DEFAULT_RESTART_MODE,
@@ -19,6 +18,7 @@ import {
   normalizeRestartMode,
 } from "./connector-manager.mjs";
 import { createConnectorStateStore } from "./connector-state.mjs";
+import { acquireInstanceLock } from "./instance-lock.mjs";
 import { createLogger, normalizeLevel } from "./logger.mjs";
 import { createRefillHandler } from "./refill-handler.mjs";
 import { createSentinelMonitor } from "./sentinel-monitor.mjs";
@@ -162,7 +162,6 @@ try {
 
 const failedDir = path.join(opts.dir, "failed");
 const sessionsDir = path.join(opts.dir, "sessions");
-const lockPath = path.join(opts.dir, ".watcher.lock");
 const statePath = path.join(opts.dir, ".connector-state.json");
 const logFile = opts.logFile === null ? path.join(opts.dir, "watcher.log") : opts.logFile;
 
@@ -175,95 +174,18 @@ const logger = createLogger({
   logFile,
 });
 
-function isPidAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return err?.code === "EPERM";
-  }
-}
-
-async function acquireInstanceLock(filePath) {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    try {
-      const fd = fs.openSync(filePath, "wx");
-      try {
-        fs.writeFileSync(
-          fd,
-          `${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() })}\n`,
-          "utf8"
-        );
-      } finally {
-        fs.closeSync(fd);
-      }
-      return { ok: true };
-    } catch (err) {
-      if (err?.code !== "EEXIST") throw err;
-    }
-
-    let raw = "";
-    let ageMs = 0;
-    try {
-      raw = fs.readFileSync(filePath, "utf8");
-      ageMs = Date.now() - fs.statSync(filePath).mtimeMs;
-    } catch {
-      continue;
-    }
-
-    let existingPid = null;
-    try {
-      const parsed = JSON.parse(raw);
-      if (Number.isInteger(parsed?.pid) && parsed.pid > 0) {
-        existingPid = parsed.pid;
-      }
-    } catch {
-      if (ageMs < 2000) {
-        await sleep(100);
-        continue;
-      }
-    }
-
-    if (existingPid !== null && isPidAlive(existingPid)) {
-      return { ok: false, pid: existingPid };
-    }
-
-    try {
-      fs.unlinkSync(filePath);
-      if (existingPid !== null) {
-        logger.info("lock", "Removed stale lock from exited PID", { pid: existingPid });
-      }
-    } catch {
-      // Another instance removed or replaced it; retry.
-    }
-  }
-  return { ok: false, pid: null };
-}
-
-function releaseInstanceLock(filePath) {
-  try {
-    const raw = fs.readFileSync(filePath, "utf8");
-    const parsed = JSON.parse(raw);
-    if (parsed?.pid === process.pid) {
-      fs.unlinkSync(filePath);
-    }
-  } catch {
-    // Ignore missing or concurrently replaced lock.
-  }
-}
-
-const lockResult = await acquireInstanceLock(lockPath);
+const lockResult = await acquireInstanceLock(opts.dir, { logger });
 if (!lockResult.ok) {
   const holder = lockResult.pid !== null ? `PID ${lockResult.pid}` : "another process";
   logger.error("lock", "ABORT another watcher is already running", {
     dir: opts.dir,
     holder,
-    lockPath,
+    startedAt: lockResult.startedAt ?? undefined,
+    endpoint: lockResult.endpoint,
   });
   process.exit(1);
 }
-process.on("exit", () => releaseInstanceLock(lockPath));
+process.on("exit", () => lockResult.release());
 
 process.on("uncaughtException", (err) => {
   logger.error("process", "Uncaught exception", { err });
@@ -419,6 +341,7 @@ logger.info("watcher", "Started", {
   dir: opts.dir,
   sessionsDir,
   statePath,
+  lockEndpoint: lockResult.endpoint,
   logLevel: logger.level,
   logFile: logger.logFile ?? "disabled",
 });
@@ -477,7 +400,7 @@ function shutdown(exitCode = 0) {
   clearInterval(queueTimer);
   if (connectorTimer) clearInterval(connectorTimer);
   if (sentinelTimer) clearInterval(sentinelTimer);
-  releaseInstanceLock(lockPath);
+  lockResult.release();
   logger.info("watcher", "Stopped", { exitCode });
   process.exit(exitCode);
 }
