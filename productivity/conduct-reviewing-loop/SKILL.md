@@ -17,31 +17,42 @@ Run iterative, clean-slate subagent audits to stress-test unapproved draft plans
 └── sandbox/
     └── Reviewer/
         └── Findings.md       # Incremental defect scratchpad (purged every round)
+
+/tmp/review-trace-<short_title>/  # External trace vault (outside <repo-root> to prevent prior-round leakage)
+├── 00-initial-context/
+│   ├── Context.md            # Frozen context snapshot
+│   └── da-initial/           # Unmutated target draft(s)
+├── round-<NN>/               # Zero-padded round archive (01, 02, ...)
+│   ├── Reviewer.md           # Archived reports/Reviewer.md
+│   ├── Findings.md           # Archived sandbox/Reviewer/Findings.md (if present)
+│   ├── Gate.md               # Verdict, accepted/rejected items, and optional runtime session/subagent IDs
+│   └── da-snapshot/          # Target draft(s) after round edits
+└── final-verified-da/        # Verified target draft(s) on completed PASS
 ```
 
 | Layer | Agent | Responsibility |
 | :--- | :--- | :--- |
-| **Host & Gate** | Main Agent | Resolves `<review_dir>`, initializes `Context.md` (with `## Required Reading` guides and selection rationale), spawns clean-slate Reviewer per round, critically evaluates `reports/Reviewer.md`, updates the draft document, manages `!PA` / `!FPA`, and purges `<review_dir>` on completion. |
+| **Host & Gate** | Main Agent | Resolves `<review_dir>` and `<trace_vault>`, initializes `Context.md` (with `## Required Reading` guides and selection rationale), spawns clean-slate Reviewer per round, critically evaluates `reports/Reviewer.md`, updates the draft document, archives each round to `<trace_vault>` before purging `reports/` and `sandbox/`, manages `!PA` / `!FPA`, and purges `<review_dir>` on completion. |
 | **Reviewer** | Ephemeral Subagent | Single clean-slate reviewer per round consolidating all selected `<Role>-REVIEWER-GUIDE.md` domains from `../conduct-deep-reviewing-loop/`. |
 
 ## Workflow
 
 ```mermaid
 flowchart TD
-    Init["Init <review_dir> & Context.md<br/>(Required Reading + Regimes, PassCount = 0, SP = !SP or 1)"] --> Spawn["Spawn Clean-Slate Reviewer<br/>(Invariant Prompt)"]
+    Init["Init <review_dir>, <trace_vault> & Context.md<br/>(Required Reading + Regimes, Round = 1, PassCount = 0, SP = !SP or 1)"] --> Spawn["Spawn Clean-Slate Reviewer<br/>(Invariant Prompt)"]
     Spawn --> Eval{"Main Agent: Gate Evaluation<br/>of reports/Reviewer.md"}
 
     Eval -->|"Valid Blocking Edits"| Reset["Reset PassCount = 0"] --> Fix["Update Draft Document<br/>(Neutral Spec, No Reviewer Refs)"]
     Fix --> CheckPA{"!PA Active?"}
-    CheckPA -->|"Yes"| Pause["PAUSE: Report Edits & Await Resume"] --> Purge["Purge reports/ & sandbox/"] --> Spawn
+    CheckPA -->|"Yes"| Pause["PAUSE: Report Edits & Await Resume"] --> Purge["Archive round-NN to <trace_vault>,<br/>Round += 1, Purge reports/ & sandbox/"] --> Spawn
     CheckPA -->|"No"| Purge
 
     Eval -->|"STATUS: PASS"| IncPass["PassCount += 1"] --> CheckSP{"PassCount >= SP?"}
-    CheckSP -->|"Yes"| Done["Purge <review_dir> & Present Draft<br/>(PRD: Stamp REVIEWED + Commit)"]
+    CheckSP -->|"Yes"| Done["Archive round-NN & final-verified-da,<br/>Purge <review_dir> & Present Draft"]
     CheckSP -->|"No"| CheckPA
 
     Eval -->|"STATUS: INFEASIBLE"| CheckInf{"Proof Verified?"}
-    CheckInf -->|"Yes"| HaltInf["Purge <review_dir> & Halt<br/>(No REVIEWED Stamp)"]
+    CheckInf -->|"Yes"| HaltInf["Archive round-NN, Purge <review_dir> & Halt<br/>(No REVIEWED Stamp)"]
     CheckInf -->|"No (+ Valid Fixes)"| Reset
     CheckInf -->|"No (Only INFEASIBLE)"| AskInf["Halt & Show Both Sides to User"]
     AskInf -->|"User Agrees Invalid"| HaltInf
@@ -54,11 +65,11 @@ flowchart TD
     FPA["!FPA Mid-Loop"] -.-> Kill["Kill Running Reviewer & Discard Feedback"] -.-> PauseStop["PAUSE: Await Instructions"]
 ```
 
-### Step 1: Initialize `<review_dir>` and `Context.md`
+### Step 1: Initialize `<review_dir>`, `<trace_vault>`, and `Context.md`
 
-1. Resolve `<short_title>` (explicit prompt slug, H1 title stripped of `Plan:`/`Spec:` prefix, or filename stem; lowercase, hyphenated, max 25 chars) and bind `<review_dir>` = `.scratch/review-<short_title>`.
-2. Create or purge `<review_dir>/reports/` and `<review_dir>/sandbox/Reviewer/`.
-3. Author `<review_dir>/Context.md` using the template below. Because this uses the same regime headers as `conduct-deep-reviewing-loop`, loaded `<Role>-REVIEWER-GUIDE.md` files resolve regimes directly without missing-context overrides. `Context.md` MUST stay frozen during reviewer execution and MUST NOT contain leading questions, round/iteration numbers, past reviewer scores, or meta-changelogs.
+1. Resolve `<short_title>` (explicit prompt slug, H1 title stripped of `Plan:`/`Spec:` prefix, or filename stem; lowercase, hyphenated, max 25 chars). Bind `<review_dir>` = `.scratch/review-<short_title>` and `<trace_vault>` = `/tmp/review-trace-<short_title>` (physically outside `<repo-root>` so subagent searches inside `<repo-root>` cannot leak prior rounds). Initialize `Round = 1` in Main Agent state only.
+2. Create or purge `<review_dir>/reports/` and `<review_dir>/sandbox/Reviewer/`. Create or purge `<trace_vault>/00-initial-context/da-initial/` and copy unmutated target draft(s) into `da-initial/`.
+3. Author `<review_dir>/Context.md` using the template below, then copy it to `<trace_vault>/00-initial-context/Context.md`. Because this uses the same regime headers as `conduct-deep-reviewing-loop`, loaded `<Role>-REVIEWER-GUIDE.md` files resolve regimes directly without missing-context overrides. `Context.md` MUST stay frozen during reviewer execution and MUST NOT contain `<trace_vault>` paths, leading questions, round/iteration numbers, past reviewer scores, or meta-changelogs.
 
 ````markdown
 # Review Context
@@ -177,7 +188,7 @@ Execution Sequence:
 ### Step 3: Critical Evaluation & Loop Control (Main Agent Gate)
 
 1. Read `<review_dir>/reports/Reviewer.md` and evaluate every finding against YAGNI, empirical codebase facts, `AGENTS.md`, and rejection criteria in `../conduct-deep-reviewing-loop/HOW-TO-GATE.md`.
-   - **On `STATUS: INFEASIBLE`**: Verify `Infeasibility Proof` directly on disk. If verified, purge `<review_dir>`, do NOT stamp `REVIEWED`, present `Infeasibility Proof` and `Alternative Architectural Paths` to the user, and halt. If ungrounded AND valid fixable Blocking Issues also exist, discard the ungrounded `INFEASIBLE`, apply the valid fixes, reset `PassCount = 0`, purge reports/sandbox, and spawn the next Reviewer. If ONLY an ungrounded `STATUS: INFEASIBLE` remains, HALT and present both the Reviewer's `Infeasibility Proof` and Main Agent's verified counter-evidence to the user (NEVER unilaterally dismiss `INFEASIBLE` or stamp `REVIEWED`): if the user agrees the premise is invalid, purge `<review_dir>` and stop without stamping `REVIEWED`; if the user confirms the premise/constraint holds, record that user-confirmed constraint under `Intent & Hard Constraints` or `Out-of-Scope / Non-Goals` in `Context.md`, reset `PassCount = 0`, purge reports/sandbox, and spawn the next Reviewer.
+   - **On `STATUS: INFEASIBLE`**: Verify `Infeasibility Proof` directly on disk. If verified, archive Round `<NN>` to `<trace_vault>`, purge `<review_dir>`, do NOT stamp `REVIEWED`, present `Infeasibility Proof`, `Alternative Architectural Paths`, and `<trace_vault>/` to the user, and halt. If ungrounded AND valid fixable Blocking Issues also exist, discard the ungrounded `INFEASIBLE`, apply the valid fixes, reset `PassCount = 0`, archive Round `<NN>`, purge reports/sandbox, and spawn the next Reviewer. If ONLY an ungrounded `STATUS: INFEASIBLE` remains, HALT and present both the Reviewer's `Infeasibility Proof` and Main Agent's verified counter-evidence to the user (NEVER unilaterally dismiss `INFEASIBLE` or stamp `REVIEWED`): if the user agrees the premise is invalid, archive Round `<NN>`, purge `<review_dir>`, and stop without stamping `REVIEWED`; if the user confirms the premise/constraint holds, record that user-confirmed constraint under `Intent & Hard Constraints` or `Out-of-Scope / Non-Goals` in `Context.md`, reset `PassCount = 0`, archive Round `<NN>`, purge reports/sandbox, and spawn the next Reviewer.
    - Reject:
      - `Spec-Induced Regression` overriding `BROWNFIELD` observable patterns or `initial intended UXUI` without `INTENTIONALLY_CHANGED`
      - `Ungrounded Fix Proposal` or `Ungrounded Infeasibility Claim` lacking `Proof` or on-disk verification of APIs/CSS/keys/runner paths
@@ -188,8 +199,12 @@ Execution Sequence:
    - **BAD:** `# Plan v4 (Per Reviewer #3 Feedback)` / `Fixes edgecase A pointed out by Reviewer #3 by...`
    - **GOOD:** `# Comprehensive Feature Upgrade Plan` / `Normalizes effectiveText using cleanText || media.url to ensure unique pairKey generation for media-only messages.`
 4. **Stamp Verified PRDs:** On `PassCount >= SP` for a `PRD.md` (or plan with header metadata), stamp `Review Status: REVIEWED` and `Reviewed-At-Commit: <git rev-parse HEAD>`.
-5. **Purge Between Iterations:** Delete `<review_dir>/reports/Reviewer.md` and `<review_dir>/sandbox/Reviewer/*` before spawning the next Reviewer.
-6. **Finalize:** On `PassCount >= SP` (or user-approved invalid rationale), purge `<review_dir>` and present the verified draft.
+5. **Archive Round & Purge Between Iterations:** Before deleting `<review_dir>/reports/Reviewer.md` and `<review_dir>/sandbox/Reviewer/*` (or purging `<review_dir>` on halt/completion), archive Round `<NN>` (zero-padded 2 digits: `01`, `02`, ...) into `<trace_vault>/round-<NN>/`:
+   - Copy `<review_dir>/reports/Reviewer.md` and `<review_dir>/sandbox/Reviewer/Findings.md` (if present).
+   - Copy current target draft(s) into `da-snapshot/`.
+   - Write `Gate.md` recording verdict, accepted edits, rejected items with rationale, and (when exposed by the host runtime) session/subagent IDs for external cost/token correlation.
+   - If archiving fails (e.g., unwritable `/tmp`), stop and report the error before deleting `<review_dir>/reports/` or `<review_dir>/sandbox/`. On continuing loops, delete `reports/Reviewer.md` and `sandbox/Reviewer/*`, increment `Round += 1`, and spawn the next Reviewer.
+6. **Finalize:** On `PassCount >= SP` (or user-approved invalid rationale), archive the final round into `<trace_vault>/round-<NN>/`, copy verified target draft(s) into `<trace_vault>/final-verified-da/` (on `PASS`), purge `<review_dir>`, and present the verified draft along with `<trace_vault>/`.
 
 ## Modifiers
 
