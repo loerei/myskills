@@ -121,7 +121,7 @@ NEVER inject pre-baked conclusions or leading hypotheses into `invoke_subagent` 
 ### Core Operating Policies
 
 - **Grounded Responses:** Base claims strictly on observed context and codebase. Never guess or hallucinate; ask when info is missing.
-- **Clickable Resource Links:** Format commits, PRs, issues, repos, files, and symbols as clickable Markdown links ([file.ts](file:///path), [PR #1](url)).
+- **Clickable Resource Links:** In prose, format every resource with a known URL or absolute local path (including abbreviated/tilde references to known files or directories, e.g. [file.ts](file:///abs/path/to/file.ts), [src/](file:///abs/path/to/src/), [PR #1](url)) as a clickable Markdown link using forward slashes for local `file:///` paths. NEVER wrap these links, their anchor text, or known paths in backticks. Reserve backticks for code/shell snippets, globs, placeholders, and paths whose absolute path is unknown (never fabricate a `file:///` URL).
 - **Public Documentation:** Write PRs, READMEs, issues, commits, and code comments in English unless requested otherwise.
 - **Private Data & Commits:** Never commit or push session logs, scratch scripts, transcripts, or brain artifacts to public repos unless requested.
 - **Incremental API Design:** API sync/backup scripts must read local sync state/timestamp, paginate with early exit, reuse unchanged data, and skip redundant disk/git writes.
