@@ -45,8 +45,9 @@ Use this index when `!REF` is active to select ONLY the matching reviewer guides
 | [`DATA-SERVER-SIDE-EVENTSTORE.md`](DATA-SERVER-SIDE-EVENTSTORE.md) | Append-only event stores, stream versioning, optimistic concurrency, and upcasting |
 | [`DATA-SYNC-LOCALFIRST-RECONCILIATION.md`](DATA-SYNC-LOCALFIRST-RECONCILIATION.md) | PowerSync/ElectricSQL/Zero/CRDT local-first sync and tombstones |
 | [`DATA-SYNC-OFFLINE-OUTBOX.md`](DATA-SYNC-OFFLINE-OUTBOX.md) | Offline mutation queues, optimistic sync replay, and idempotency |
-| [`TESTABILITY-REVIEWER-GUIDE.md`](TESTABILITY-REVIEWER-GUIDE.md) | Test seams, anti-tautology, mock schema parity, determinism, or brownfield test parity |
+| [`TESTABILITY-REVIEWER-GUIDE.md`](TESTABILITY-REVIEWER-GUIDE.md) | Test seams, anti-tautology, mock schema parity, determinism, brownfield parity, or test-suite anti-bloat |
 | [`TEST-UNIT-INTEGRATION.md`](TEST-UNIT-INTEGRATION.md) | Unit/integration test determinism, DI seams, fixture isolation, and legacy test porting |
+| [`TEST-SUITE-ARCHITECTURE.md`](TEST-SUITE-ARCHITECTURE.md) | Test-file cohesion, parameterized matrices, DAMP fixture factories, helper placement, and anti-brittleness |
 | [`TEST-E2E-HARNESS.md`](TEST-E2E-HARNESS.md) | End-to-end browser/app test harnesses (Playwright/Cypress) and environment isolation |
 | [`TEST-LIBRARY-CONTRACT.md`](TEST-LIBRARY-CONTRACT.md) | Library public entrypoint tests, type-level assertions, and dual-format verification |
 | [`LOGIC-REVIEWER-GUIDE.md`](LOGIC-REVIEWER-GUIDE.md) | State machines, async concurrency, clocks, string normalization, or brownfield field/i18n parity |

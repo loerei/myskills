@@ -1,6 +1,6 @@
 # Testability Reviewer Guide
 
-Audits module test seams, mock-to-contract fidelity, anti-tautology, determinism, and verification coverage in the Directive Artifact (DA).
+Audits module test seams, mock-to-contract fidelity, anti-tautology, determinism, verification coverage, and test-suite maintainability/anti-bloat in the Directive Artifact (DA).
 
 ## 1. Core Review Protocol & Constraints
 
@@ -31,10 +31,11 @@ Audits module test seams, mock-to-contract fidelity, anti-tautology, determinism
 
 1. **Test Seams & Public Interface Crossing**: Do modules accept injected clocks, timers, and external I/O adapters so tests exercise public interfaces without mutating private fields or globals?
 2. **Anti-Tautology & Schema-Validated Mocks**: Does the Verification Plan prohibit mocking the system under test, require concrete output/state assertions (not just call-count spies), and validate mock fixtures against canonical producer schemas?
-3. **Specification Atomicity**: Is every Acceptance Criterion decomposed into a single-responsibility Given-When-Then assertion or state matrix row independently verifiable by a single test?
+3. **Specification Atomicity**: Is every Acceptance Criterion decomposed into a single-responsibility Given-When-Then assertion or state matrix row independently verifiable by a single test (or parameterized table-driven case row)?
 4. **Determinism & Handle Teardown**: Are hardcoded sleeps (`sleep(5000)`) and unseeded randomness banned, and are all timers, sockets, file descriptors, and listeners cleaned up in `afterEach`/`finally` hooks?
 5. **100% Verification Coverage**: Does the Verification Plan map every Acceptance Criterion, migration script ($V_1 \to V_2$), and edge case to an explicit automated test command?
 6. **Brownfield Test-Case & Contract Parity**: When a DA modifies, replaces (`Replaces: <legacy-file>`), or schedules `[DELETE]` on existing modules or test suites, does the replacement test suite carry forward 100% of the existing observable/public behavioral assertions, edge cases, fallback branches, secondary data fields, and DOM selector/i18n contract checks from the legacy tests on disk (excluding only behaviors explicitly marked `INTENTIONALLY_CHANGED`; refactoring or eliminating an internal implementation seam may update internal unit-test targets symmetrically while preserving all observable behavioral assertions)?
+7. **Test-Suite Cohesion, Maintainability & Anti-Bloat**: Does the DA align test files with module/contract boundaries (preventing boiling-frog god-test accretion without splitting purely on LOC), map repetitive case matrices to parameterized tests and local override factories (DAMP), avoid Hub-`beforeEach` / over-DRY DSL traps and cross-test-file helper imports, elevate multi-suite helpers to common ancestor non-test paths, and avoid brittle internal assertions or test-pyramid duplication?
 
 ## 3. Domain Subdocuments Routing Table
 
@@ -43,6 +44,7 @@ Read every subdocument whose trigger matches the target DA using your native fil
 | Target Subsystem Archetype | Trigger Condition (When to Load) | Subdocument |
 | :--- | :--- | :--- |
 | **Unit & Integration Testing** | Mandatory for all Testability audits (seams, determinism, anti-tautology, mock schema parity) | [`TEST-UNIT-INTEGRATION.md`](TEST-UNIT-INTEGRATION.md) |
+| **Test-Suite Architecture & Anti-Bloat** | Mandatory for all Testability audits (file cohesion, parameterized matrices, DAMP factories, helper placement, anti-brittleness) | [`TEST-SUITE-ARCHITECTURE.md`](TEST-SUITE-ARCHITECTURE.md) |
 | **E2E & Browser Test Harnesses** | DA includes end-to-end, browser automation (Playwright/Cypress), or full-stack test suites (exempt under `!NC0`/`!NCI`) | [`TEST-E2E-HARNESS.md`](TEST-E2E-HARNESS.md) |
 | **Library Public Contract & Type Tests** | DA targets a reusable library, SDK, or typed shared package | [`TEST-LIBRARY-CONTRACT.md`](TEST-LIBRARY-CONTRACT.md) |
 
