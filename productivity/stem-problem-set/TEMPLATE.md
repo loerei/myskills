@@ -2,7 +2,21 @@
 
 ## 1. Parameterized LaTeX Worksheet Template
 
-Use this self-contained structure for LuaLaTeX / PDF delivery. Adapt fonts and `babel` locale to the user's language (for Latin + Vietnamese, Cyrillic, or Greek, use `Noto Serif` / `Noto Sans`; for CJK, use `Noto Serif CJK ...`). Add `\usepackage{tikz}` ONLY when a problem requires a self-contained schematic diagram; do NOT add non-standard packages.
+Use this self-contained structure for LuaLaTeX / PDF delivery. Adapt fonts and `babel` locale to the user's language (for Latin + Vietnamese, Cyrillic, or Greek, use `Noto Serif` / `Noto Sans`; for CJK, use `Noto Serif CJK ...`).
+
+**Domain-triggered diagram packages:** Load ONLY the package(s) whose domain the problem content actually touches; do NOT load unused packages or unverified third-party packages.
+
+| Package | Use only when problem content touches |
+| :--- | :--- |
+| `tikz` | General schematics, free-body diagrams, geometric figures, graphs/networks |
+| `pgfplots` | Function curves, characteristic plots, data or area-under-curve plots |
+| `circuitikz` | Electrical or electronic circuits with standard component symbols |
+| `tikz-3dplot` | 3D coordinate systems, spatial vectors, solid geometry, 3D mechanics |
+| `tkz-euclide` | Euclidean plane constructions (circles, angles, compass-and-straightedge geometry) |
+| `chemfig` | Molecular/organic structures and chemical reaction schemes |
+| `tikz-feynman` | Feynman diagrams in particle or quantum physics (compiled with LuaLaTeX) |
+| `forest` | Probability trees, decision trees, syntax or data-structure trees |
+| `smartdiagram` | Compact process, cycle, or relationship diagrams when structurally needed |
 
 ```latex
 \documentclass[11pt,a4paper]{article}
@@ -21,8 +35,16 @@ Use this self-contained structure for LuaLaTeX / PDF delivery. Adapt fonts and `
 \usepackage{fancyhdr}
 \usepackage{microtype}
 \usepackage{hyperref}
-% Uncomment only when diagrams are needed:
+% Uncomment ONLY the diagram package(s) whose domain the problems actually touch:
 % \usepackage{tikz}
+% \usepackage{pgfplots}
+% \usepackage{circuitikz}
+% \usepackage{tikz-3dplot}
+% \usepackage{tkz-euclide}
+% \usepackage{chemfig}
+% \usepackage{tikz-feynman}
+% \usepackage{forest}
+% \usepackage{smartdiagram}
 
 \definecolor{primary}{RGB}{22, 66, 124}
 \definecolor{subtle}{RGB}{90, 102, 118}
@@ -95,9 +117,9 @@ Use this self-contained structure for LuaLaTeX / PDF delivery. Adapt fonts and `
 
 Reject and fix any draft that violates these checks:
 
-- **Scope bloat:** Reject a single worksheet combining unrelated governing laws or techniques. Split into a sequenced series of single-unit sets.
+- **Scope bloat:** Reject any standalone or opening worksheet combining multiple unmastered laws or techniques. Only a synthesis set placed after its prerequisite single-unit sets may integrate units that naturally interact.
 - **Spoiler or answer leakage:** Reject any final number, worked step, rearranged hint formula, or problem title that copies raw tier labels verbatim.
 - **Off-toolkit difficulty inflation:** Reject problems that artificially force unrelated math (e.g., differential equations in an algebraic-law set) or tedious hand statistics instead of deepening mastery of the target unit.
 - **Repeated angles or flat difficulty:** Reject sets where >30% of problems are pure plug-in drills or where two problems test the exact same manipulation.
 - **Locale, precision, or validity defects:** Reject inconsistent decimal separators/terminology, overly long constants for hand calculation, degenerate inputs (overflow, invalid domains, unphysical magnitudes), or missing required units/conventions.
-- **Ambiguous prose topology & LaTeX defects:** Replace verbose, error-prone spatial/network descriptions with a compact `tikz` diagram; never redefine built-in commands (`\subitem`, `\part`); compile with `lualatex` and inspect rendered output for missing glyphs or margin overflow.
+- **Ambiguous prose topology & LaTeX defects:** Replace verbose, error-prone spatial/network descriptions with a compact diagram using only the domain-matched package(s) from Section 1; never redefine built-in commands (`\subitem`, `\part`); compile with `lualatex` and inspect rendered output for missing glyphs or margin overflow.
