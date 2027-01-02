@@ -2,6 +2,16 @@
 
 Use this guide when teaching concepts, deriving mechanisms, or exploring dynamic evolution, spatial/structural geometry, topology, or coupled/limiting parameter behavior.
 
+## Mode Selection
+
+Choose the lightest visual mode that makes the governing mechanism directly observable:
+
+| What the learner must observe | Mode | Required controls / cues |
+| :--- | :--- | :--- |
+| Continuous time evolution, wave/signal propagation, transient decay, phase/frequency motion, or step-by-step state transitions | **Animated** (`requestAnimationFrame` loop) | Play/Pause, Reset, and time/step scrubber so the learner can freeze and inspect any instant. |
+| Parameter sensitivity, geometric symmetry, boundary/limiting regimes, or before/after configuration comparisons | **Interactive Stateful** (reactive redraw) | Sliders or discrete state toggles with live neutral readouts; animate transitions smoothly only when continuity aids comprehension. |
+| Fixed structural relationship or single-snapshot decomposition with no varying parameter | **Static Inline Vector** (SVG) | Clear focal accent colors contrasting the elements being compared. |
+
 ## Core Rules
 
 1. **Interleaved Explorable Layout:** Render an interactive HTML artifact (`Canvas` or `SVG`) that weaves spoken narrative, formal expressions, and inline interactive diagrams sequentially so each stage's visual sits directly under its narrative. Never split long prose in chat from a disconnected control panel.
