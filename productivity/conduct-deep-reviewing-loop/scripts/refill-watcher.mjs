@@ -22,6 +22,7 @@ import { acquireInstanceLock } from "./instance-lock.mjs";
 import { createLogger, normalizeLevel } from "./logger.mjs";
 import { createRefillHandler } from "./refill-handler.mjs";
 import { createSentinelMonitor } from "./sentinel-monitor.mjs";
+import { registerSessionFile } from "./session-registry.mjs";
 
 function normalizeWatchMode(raw) {
   const mode = String(raw ?? "vm").trim().toLowerCase();
@@ -51,6 +52,7 @@ function printUsage(stream = process.stdout) {
       "  --idle-debounce-ms <ms>             Tab idle debounce before refill send (default: 1500)",
       "  --wait-timeout-ms <ms>              Max wait for tab idle (default: 180000)",
       "  --watch-mode <auto|vm|local>        Session handling mode (default: vm)",
+      "  --register-url <url>                Register session JSON from URL before starting watcher",
       "  --sentinel-poll-ms <ms>             CDP sentinel scan interval for VM sessions (default: 5000)",
       "  --sentinel-refill-message <text>    Override refill message sent on VM sentinel detection",
       "  --restart-mode <app|connector>      Restart full Gemini.exe or connector sidecar only (default: connector)",
@@ -84,6 +86,7 @@ function parseArgs(argv) {
     idleDebounceMs: 1500,
     waitTimeoutMs: 180000,
     watchMode: "vm",
+    registerUrl: null,
     sentinelPollMs: 5000,
     sentinelRefillMessage: undefined,
     restartMode: DEFAULT_RESTART_MODE,
@@ -124,6 +127,7 @@ function parseArgs(argv) {
     else if (a === "--idle-debounce-ms") opts.idleDebounceMs = nextNum();
     else if (a === "--wait-timeout-ms") opts.waitTimeoutMs = nextNum();
     else if (a === "--watch-mode") opts.watchMode = normalizeWatchMode(next());
+    else if (a === "--register-url") opts.registerUrl = next();
     else if (a === "--sentinel-poll-ms") opts.sentinelPollMs = nextNum();
     else if (a === "--sentinel-refill-message") opts.sentinelRefillMessage = next();
     else if (a === "--restart-mode") opts.restartMode = normalizeRestartMode(next());
@@ -173,6 +177,23 @@ const logger = createLogger({
   level: opts.logLevel,
   logFile,
 });
+
+if (opts.registerUrl) {
+  const regMode = opts.watchMode === "local" ? "local" : "vm";
+  try {
+    const reg = registerSessionFile(sessionsDir, {
+      url: opts.registerUrl,
+      mode: regMode,
+    });
+    logger.info("sessions", "Registered session from CLI", reg);
+  } catch (err) {
+    logger.error("sessions", "Failed registering session from --register-url", {
+      url: opts.registerUrl,
+      err,
+    });
+    process.exit(2);
+  }
+}
 
 const lockResult = await acquireInstanceLock(opts.dir, { logger });
 if (!lockResult.ok) {

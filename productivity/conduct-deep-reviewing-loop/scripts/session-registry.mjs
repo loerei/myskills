@@ -7,6 +7,44 @@ export function defaultUrlForConvo(convoId) {
   return `https://gemini.google.com/u/0/app/${encodeURIComponent(convoId)}`;
 }
 
+export function parseConvoIdFromUrl(rawUrl) {
+  const trimmed = String(rawUrl ?? "").trim();
+  if (!trimmed) {
+    throw new Error("Session URL cannot be empty.");
+  }
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`Invalid session URL: "${trimmed}"`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`Session URL must use http or https: "${trimmed}"`);
+  }
+  const match = parsed.pathname.match(/\/app\/([A-Za-z0-9-]+)/);
+  if (!match) {
+    throw new Error(`Could not extract conversation ID from URL path: "${trimmed}"`);
+  }
+  return { convoId: match[1], url: trimmed };
+}
+
+export function registerSessionFile(sessionsDir, { url, mode = "vm" }) {
+  const { convoId, url: normalizedUrl } = parseConvoIdFromUrl(url);
+  const resolvedMode = mode === "local" ? "local" : "vm";
+  fs.mkdirSync(sessionsDir, { recursive: true });
+  const filePath = path.join(sessionsDir, `${convoId}.json`);
+  const tmpPath = path.join(
+    sessionsDir,
+    `.${convoId}.${process.pid}.${Date.now()}.tmp`
+  );
+  const payload =
+    JSON.stringify({ convoId, url: normalizedUrl, mode: resolvedMode }, null, 2) +
+    "\n";
+  fs.writeFileSync(tmpPath, payload, "utf8");
+  fs.renameSync(tmpPath, filePath);
+  return { convoId, url: normalizedUrl, mode: resolvedMode, filePath };
+}
+
 export function normalizeSessionMode(raw, logger, file) {
   if (raw === undefined || raw === null || raw === "") return "local";
   const mode = String(raw).trim().toLowerCase();

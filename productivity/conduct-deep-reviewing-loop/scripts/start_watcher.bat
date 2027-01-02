@@ -16,6 +16,8 @@ if "%RESTART_MODE%"=="" set "RESTART_MODE=connector"
 set "WATCH_MODE=%~5"
 if "%WATCH_MODE%"=="" set "WATCH_MODE=vm"
 
+set "REGISTER_URL=%~6"
+
 set "LOG_FILE=%QUEUE_DIR%\watcher.log"
 set "STATE_FILE=%QUEUE_DIR%\.connector-state.json"
 
@@ -26,12 +28,17 @@ echo   Queue Dir    : %QUEUE_DIR%
 echo   CDP Port     : %CDP_PORT%
 echo   Watch Mode   : %WATCH_MODE% (vm^|local^|auto)
 if /i not "%WATCH_MODE%"=="vm" echo   Restart Mode : %RESTART_MODE% (app^|connector)
+if not "%REGISTER_URL%"=="" echo   Register URL : %REGISTER_URL%
 echo   Log Level    : %LOG_LEVEL% (file captures debug+)
 echo   Log File     : %LOG_FILE%
 echo   State File   : %STATE_FILE%
 echo.
 
-node "%~dp0refill-watcher.mjs" --dir "%QUEUE_DIR%" --port %CDP_PORT% --watch-mode "%WATCH_MODE%" --restart-mode "%RESTART_MODE%" --log-level "%LOG_LEVEL%" --log-file "%LOG_FILE%"
+if not "%REGISTER_URL%"=="" (
+  node "%~dp0refill-watcher.mjs" --dir "%QUEUE_DIR%" --port %CDP_PORT% --watch-mode "%WATCH_MODE%" --restart-mode "%RESTART_MODE%" --log-level "%LOG_LEVEL%" --log-file "%LOG_FILE%" --register-url "%REGISTER_URL%"
+) else (
+  node "%~dp0refill-watcher.mjs" --dir "%QUEUE_DIR%" --port %CDP_PORT% --watch-mode "%WATCH_MODE%" --restart-mode "%RESTART_MODE%" --log-level "%LOG_LEVEL%" --log-file "%LOG_FILE%"
+)
 set "EXIT_CODE=%ERRORLEVEL%"
 
 echo.
