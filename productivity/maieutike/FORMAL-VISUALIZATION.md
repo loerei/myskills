@@ -9,7 +9,7 @@ NEVER draw spatial, circuit, geometric, plot, or graph structures using ASCII ar
 | Package / Library | Use when problem content touches |
 | :--- | :--- |
 | `circuitikz` | Electrical or electronic circuits with standard component symbols |
-| `pgfplots` | Function curves, characteristic plots, Bode plots, or data plots |
+| `pgfplots` | Function curves, characteristic plots, or data plots |
 | `tikz-3dplot` | 3D coordinate systems, spatial vectors, solid geometry, 3D mechanics |
 | `tkz-euclide` | Euclidean plane constructions (circles, angles, compass-and-straightedge geometry) |
 | `chemfig` | Molecular/organic structures and chemical reaction schemes |
@@ -25,4 +25,4 @@ NEVER draw spatial, circuit, geometric, plot, or graph structures using ASCII ar
 3. **Self-Contained Output & Visual Verification:**
    - Compile diagrams with `standalone` + `dvisvgm --pdf --no-fonts` (converting text to paths so glyphs render identically across viewers without external fonts or CDNs) and embed the resulting SVG inline in the HTML artifact (or deliver the compiled PDF directly).
    - Inspect the compiled output visually before sending to catch label collisions, clipped margins, or broken polarity/reference markers.
-   - Wrap `pgfkeys` labels containing `=` in braces (e.g., `l={$R_1 = 3\ \Omega$}`) and place component labels and voltage/current arrows on opposite sides (`l_` vs. `v^`) to avoid overlap.
+   - Wrap any key-value option containing `=` or `,` in braces `{...}` so option parsers do not split the value, and place paired annotations on the same element (e.g., value label vs. directional/measurement marker) on opposite sides to prevent collisions.
