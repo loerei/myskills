@@ -37,6 +37,11 @@
         "src": "productivity/implement-with-subagents",
         "dest": "skills/implement-with-subagents",
         "mode": "replace-dir"
+      },
+      {
+        "src": "productivity/conduct-code-validation",
+        "dest": "skills/conduct-code-validation",
+        "mode": "replace-dir"
       }
     ]
   },
