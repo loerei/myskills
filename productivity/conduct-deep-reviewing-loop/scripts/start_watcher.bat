@@ -35,10 +35,17 @@ echo   State File   : %STATE_FILE%
 echo.
 
 if not "%REGISTER_URL%"=="" (
-  node "%~dp0refill-watcher.mjs" --dir "%QUEUE_DIR%" --port %CDP_PORT% --watch-mode "%WATCH_MODE%" --restart-mode "%RESTART_MODE%" --log-level "%LOG_LEVEL%" --log-file "%LOG_FILE%" --register-url "%REGISTER_URL%"
-) else (
-  node "%~dp0refill-watcher.mjs" --dir "%QUEUE_DIR%" --port %CDP_PORT% --watch-mode "%WATCH_MODE%" --restart-mode "%RESTART_MODE%" --log-level "%LOG_LEVEL%" --log-file "%LOG_FILE%"
+  node "%~dp0refill-watcher.mjs" --dir "%QUEUE_DIR%" --watch-mode "%WATCH_MODE%" --register-url "%REGISTER_URL%" --register-only
+  if errorlevel 1 (
+    set "EXIT_CODE=%ERRORLEVEL%"
+    echo.
+    echo Session registration failed with code %EXIT_CODE%.
+    pause
+    exit /b %EXIT_CODE%
+  )
 )
+
+node --watch --watch-preserve-output "%~dp0refill-watcher.mjs" --dir "%QUEUE_DIR%" --port %CDP_PORT% --watch-mode "%WATCH_MODE%" --restart-mode "%RESTART_MODE%" --log-level "%LOG_LEVEL%" --log-file "%LOG_FILE%"
 set "EXIT_CODE=%ERRORLEVEL%"
 
 echo.

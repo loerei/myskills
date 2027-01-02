@@ -53,6 +53,7 @@ function printUsage(stream = process.stdout) {
       "  --wait-timeout-ms <ms>              Max wait for tab idle (default: 180000)",
       "  --watch-mode <auto|vm|local>        Session handling mode (default: vm)",
       "  --register-url <url>                Register session JSON from URL before starting watcher",
+      "  --register-only                     Exit after registering --register-url without starting watcher",
       "  --sentinel-poll-ms <ms>             CDP sentinel scan interval for VM sessions (default: 5000)",
       "  --sentinel-refill-message <text>    Override refill message sent on VM sentinel detection",
       "  --restart-mode <app|connector>      Restart full Gemini.exe or connector sidecar only (default: connector)",
@@ -87,6 +88,7 @@ function parseArgs(argv) {
     waitTimeoutMs: 180000,
     watchMode: "vm",
     registerUrl: null,
+    registerOnly: false,
     sentinelPollMs: 5000,
     sentinelRefillMessage: undefined,
     restartMode: DEFAULT_RESTART_MODE,
@@ -128,6 +130,7 @@ function parseArgs(argv) {
     else if (a === "--wait-timeout-ms") opts.waitTimeoutMs = nextNum();
     else if (a === "--watch-mode") opts.watchMode = normalizeWatchMode(next());
     else if (a === "--register-url") opts.registerUrl = next();
+    else if (a === "--register-only") opts.registerOnly = true;
     else if (a === "--sentinel-poll-ms") opts.sentinelPollMs = nextNum();
     else if (a === "--sentinel-refill-message") opts.sentinelRefillMessage = next();
     else if (a === "--restart-mode") opts.restartMode = normalizeRestartMode(next());
@@ -186,6 +189,9 @@ if (opts.registerUrl) {
       mode: regMode,
     });
     logger.info("sessions", "Registered session from CLI", reg);
+    if (opts.registerOnly) {
+      process.exit(0);
+    }
   } catch (err) {
     logger.error("sessions", "Failed registering session from --register-url", {
       url: opts.registerUrl,
